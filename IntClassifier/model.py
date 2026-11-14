@@ -161,17 +161,23 @@ class Engine:
 
 
 def compile_engine(onnx_path, engine_path):
+    if any(n.op_type == "dwln" for n in onnx.load(onnx_path, load_external_data=False).graph.node):  # custom plugin: must be registered while building, so not trtexec
+        import convnext_nhwc
+        return convnext_nhwc.build_engine(onnx_path, engine_path)
     r = subprocess.run(["trtexec", f"--onnx={onnx_path}", f"--saveEngine={engine_path}", "--minShapes=image:1x8x8x3",
                         f"--optShapes=image:{BATCH}x64x64x3", f"--maxShapes=image:{BATCH}x{MAXHW}x{MAXHW}x3"], capture_output=True, text=True)
     assert r.returncode == 0, "\n".join(l for l in r.stdout.splitlines() if "[E]" in l)
 
 
-BACKBONES = {"resnet50": "tuannw/resnet50-qdq-int8", "convnext": "tuannw/dinov3-convnext-tiny-qdq-int8"}  # built by export.py
+BACKBONES = {"resnet50": "tuannw/resnet50-qdq-int8", "convnext": "tuannw/dinov3-convnext-tiny-qdq-int8",  # built by export.py
+             "convnext_nhwc": "weight/backbone/dinov3-convnext-tiny-nhwc-int8.onnx"}  # convnext_nhwc.py, local until it is pushed
 
 
 def backbone_onnx(name):
     """The backbone Q/DQ ONNX from the Hub (private repos: HF_TOKEN from the environment or the project .env), cached by huggingface_hub."""
     from huggingface_hub import hf_hub_download
+    if BACKBONES[name].endswith(".onnx"):
+        return Path(BACKBONES[name])
     token = os.environ.get("HF_TOKEN")
     if not token and Path("../.env").exists():
         token = next((l.split("=", 1)[1].strip().strip("'\"") for l in Path("../.env").read_text().splitlines() if l.startswith("HF_TOKEN=")), None)
@@ -187,6 +193,8 @@ def build_engine(name, sample):
     CACHE.mkdir(exist_ok=True)
     compile_engine(src, eng)
     u8 = np.stack([arr(i) for i in sample])
+    if any(n.op_type == "dwln" for n in onnx.load(src, load_external_data=False).graph.node):
+        return src, eng  # ORT cannot run the custom plugin node; convnext_nhwc.py checks this backbone against the HF model instead
     ref = ort.InferenceSession(str(src)).run(None, {"image": u8})[0].astype(np.float32)
     got = Engine(eng)(u8)[0].astype(np.float32)
     cos = (ref * got).sum(1) / np.linalg.norm(ref, axis=1) / np.linalg.norm(got, axis=1)

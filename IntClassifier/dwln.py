@@ -120,7 +120,9 @@ def compile_dwln(C, scale, eps=1e-6, fmt="cubin", tile=None):
     from cuda.core import Program, ProgramOptions
     TH = tile or TILE[C]
     src = f"#define C {C}\n#define TH {TH}\n#define EPS {eps!r}f\n#define INV_S {1.0 / scale!r}f\n" + CUDA
-    opts = ProgramOptions(arch="compute_86" if fmt == "ptx" else "sm_86", std="c++17", include_path=["/usr/local/cuda/include"])
+    from cuda.core import Device
+    cc = "".join(map(str, Device().compute_capability))  # the GPU that builds the engine
+    opts = ProgramOptions(arch=f"compute_{cc}" if fmt == "ptx" else f"sm_{cc}", std="c++17", include_path=["/usr/local/cuda/include"])
     return "dwln", Program(src, "c++", opts).compile(fmt), TH
 
 

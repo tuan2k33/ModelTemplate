@@ -118,6 +118,7 @@ def build_engine(onnx_path, engine_path):
     p = trt.OnnxParser(net, L)
     assert p.parse_from_file(str(onnx_path)), "\n".join(str(p.get_error(i)) for i in range(p.num_errors))
     cfg = b.create_builder_config()
+    cfg.profiling_verbosity = trt.ProfilingVerbosity.DETAILED  # layer names, types and formats readable from the engine
     prof = b.create_optimization_profile()
     prof.set_shape("image", (1, 8, 8, 3), (BATCH, 64, 64, 3), (BATCH, MAXHW, MAXHW, 3))
     cfg.add_optimization_profile(prof)
