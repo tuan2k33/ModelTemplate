@@ -42,7 +42,8 @@ class Wrap(torch.nn.Module):
         return self.m(pixel_values=x).pooler_output
 
 
-def convnext():
+def calibrate():
+    """HF ConvNeXt (FP16, cuda) + activation amax: per Conv2d/Linear input (by id(module)) and of the embedding, on NCAL COCO val2017 images."""
     from PIL import Image
     from transformers import AutoModel
     hf = AutoModel.from_pretrained(CONVNEXT, token=os.environ.get("HF_TOKEN")).eval().cuda().half()
@@ -60,7 +61,11 @@ def convnext():
     for k in hooks:
         k.remove()
     pct = lambda xs: torch.quantile(torch.cat(xs)[:2**24], PCT / 100).item()
-    amax = {k: pct(v) for k, v in samples.items()}
+    return hf, net, imgs, mods, {k: pct(v) for k, v in samples.items()}, pct(feats)
+
+
+def convnext():
+    hf, net, imgs, mods, amax, famax = calibrate()
     OUT.mkdir(parents=True, exist_ok=True)
     tmp = OUT / "convnext-fp16.onnx"
     torch.onnx.export(net, (imgs[:2],), tmp, input_names=["image"], output_names=["feat"], dynamo=True, external_data=False,
@@ -90,7 +95,7 @@ def convnext():
                 node.input[0], node.input[1] = k + "_x", k + "_w"
         out.append(node)
     assert seen == {k: len(v) for k, v in mods.items()}, seen
-    fs = pct(feats) / 127  # int8 embedding out, like the ResNet50 backbone
+    fs = famax / 127  # int8 embedding out, like the ResNet50 backbone
     g.initializer.extend([f16("feat_s", fs), z8("feat_z")])
     out.append(h.make_node("QuantizeLinear", ["feat", "feat_s", "feat_z"], ["feat_q"]))
     dim = g.output[0].type.tensor_type.shape.dim[1].dim_value
