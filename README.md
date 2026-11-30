@@ -11,7 +11,7 @@ Templates for turning pretrained and pre-quantized vision models into **single T
 | [OCR](OCR/README.md) | Work in progress: YOLO26 text-line detector, page deskew, and [dewarp](OCR/dewarp/README.md) (phone photo of a curved page to a flat A4, CPU) | FP16 |
 | [peoplenet](peoplenet/README.md) | NVIDIA PeopleNet detector: NGC calibration cache turned into explicit Q/DQ for TensorRT 11 | INT8 |
 
-The keypoint action models (WHO hand washing, later posture and falls) moved to their own repo, [HealthcareModel](https://github.com/tuan2k33/HealthcareModel), on 2026-11-30.
+The keypoint action models (WHO hand washing, later posture and falls) moved to their own repo, [ActionRecognition](https://github.com/tuan2k33/ActionRecognition), on 2026-11-30.
 
 ## Models on Hugging Face
 
@@ -35,7 +35,7 @@ Every model must allow **commercial use**; a model that does not gets replaced. 
 | FaceID | AuraFace-v1 (default) | Apache-2.0 | yes |
 | FaceID | ArcFace ResNet100 (ONNX Model Zoo, `--net arcface`) | files Apache-2.0, weights from InsightFace (MS1M-trained) | **no**: non-commercial research only; kept for comparison |
 | OCR | text-line detector fine-tuned on SROIE | dataset license unclear | to check: retrain on a dataset with clear terms before commercial use |
-| peoplenet | PeopleNet | NVIDIA Open Model License | to recheck: NGC said "ready for commercial use", an NVIDIA forum answer says the NGC model itself cannot be sold |
+| peoplenet | PeopleNet | NVIDIA Open Model License | yes (NGC: "ready for commercial use") |
 
 ## Licenses
 
