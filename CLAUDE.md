@@ -11,8 +11,9 @@ ModelTemplate turns pre-quantized / pretrained models into **single TensorRT eng
 - `OCR/` — work in progress: YOLO26 text-line detector fine-tuned on SROIE (`det.py`, engine built with `../Detector/train.py`) a deskew benchmark (`deskew.py`) and `dewarp/` (photo of a curved page -> flat A4 on the CPU: image-processing boundary + homography/Coons remap; optional YOLO26n-pose paper keypoints, paused; plan in its README). No recognizer yet.
 - `FaceID/` — AuraFace ResNet100 (Apache-2.0) FP16 engine, `--prec int8` option (onnxruntime static quantization, calibrated on CALFW); the non-commercial ArcFace Zoo INT8 → QDQ kept as `--net arcface`. Evaluated on LFW / CFP-FP / AgeDB-30 (`eval.py` only, no train).
 - `Motion/` — background model for fixed cameras as a stateful TensorRT engine (no trained weights); see its README; the module docstrings in `model.py`, `run.py`, `motion.py` document inputs, state layout and options.
-- `ActionClassifier/` — small classifiers on short windows of keypoints, one subfolder per task. `handwash/`: WHO hand-washing step (10 fps x 1 s windows) and washing time from MediaPipe hand landmarks; `hands.py` rebuilds MediaPipe HandLandmarker (palm detector, fixed-shape 2-hand NMS, GridSample rotated crop, landmarks, tracking state in/out) as one TensorRT graph; `train.py` (TCN, `Window` = filling + normalization + TCN exported as the classifier engine), `run.py` (video -> both engines -> step per frame + washing time, alert under 40 s), `pskus_eval.py` (whole PSKUS, the settled scoring: frames +-1 s, 40 s rule), `seg.py` (whole-video MS-TCN, train/eval by DataSet split, the default model of `run.py`). METC data in `data/handwash/metc`, PSKUS in `data/handwash/pskus`.
 - `peoplenet/` — NGC PeopleNet INT8: `patch_qdq.py` (calibration cache -> explicit Q/DQ, result on HF), `run.py` (video demo). Only the code is in git; the NGC files (`cnn/`, `cnn_int8/`, NVIDIA license) and outputs are ignored.
+
+Keypoint action models (handwash) moved to `../HealthcareModel` on 2026-11-30.
 
 ## Running
 
@@ -29,7 +30,6 @@ cd Detector      && python quantize.py [--model X.pt --images DIR] [--silu float
 cd OCR           && python det.py --epochs 50 && python deskew.py
 cd OCR/dewarp    && python dewarp.py photo.jpg flat.jpg && python bench_uvdoc.py   # UVDoc benchmark in data/uvdoc
 cd FaceID        && python eval.py --sets lfw --pairs 600
-cd ActionClassifier/handwash && python extract.py --mode engine --conf 0.3 && python train.py --kpt cache/kpt-engine-0.3 --head tcn --fill copy --rate 10 --seconds 1 --anchor center --name tcn-r10-s1-center-v2 && python run.py video.mp4 --out out/video.mp4
 cd Motion        && python run.py in.mp4 out.mp4                    # background model: moving regions boxed + learned background
 cd Motion        && python motion.py in.mp4 --mask out/motion.mp4 --background out/bg.png   # motion video + last background, same engine
 ```
@@ -67,17 +67,6 @@ Measured results that should steer new work (RTX 3050 Ti Laptop, TensorRT 11.x).
   - For deskew, Fourier beats the projection profile (median 0.03°).
   - Dewarp is classical on the CPU (boundary + homography/Coons). The UVDoc benchmark is unfair to it: 49 of 50 pages touch the border. The pose-model alternative is paused.
   - Ultralytics dataloader workers crash under py3.14, so use `workers=0`.
-- **ActionClassifier/handwash:**
-  - MediaPipe Hands beats every YOLO hand model on top-down sinks (YOLO models found 22-52% of hands).
-  - Rebuilding MediaPipe as one TensorRT graph with fixed-shape NMS works. Two steps were needed:
-    - Removing duplicate hands by landmarks (box IoU cannot, since washing hands overlap) allowed the detection threshold to drop to 0.3: hand recall went from 52% to 67-69%.
-    - Replaying a CUDA graph cut the Python launch cost from 4.5 to 0.01 ms per frame. Decoding was never the bottleneck.
-  - For the missing hand, copying the other one beats zeros by about 2 points, and hand dropout 0.3 helps. Interpolating missing hands and 20 fps (repeated frames) did not help.
-  - Window length follows step duration. Hospital staff switch every ~2.6 s, so 10 fps × 1 s labelled at the window middle is best. Judge on hospital-like footage, not METC.
-  - Settled scoring: frames within ±1 s (92.3 / 73.0 on 3000 PSKUS videos). Judge a wash by the WHO 40 s rule on hand span: 92% of short washes caught, 5% false alarms.
-  - The METC-trained step rule raises false alarms on ~40% of complete washes: train on PSKUS before using it.
-  - A camera that does not see the palms (DataSet5 camera105) finds no hands at all.
-  - Whole-video MS-TCN (`seg.py`, default in `run.py`) + Viterbi beats the window model and stops the flicker. Split PSKUS by DataSet (val 10 + 11, test 2 + 7, never random videos; DataSet 8 alone was a bad val: steps switch half as often). Test: +-1 s 87.6 / 86.0, either rule 0.8% false alarms / 80% caught. Crop training videos to 300 s (a 45 min one runs the 4 GB GPU out of memory). Judge "step done" by expected seconds (sum of probabilities >= 2 s), not by the Viterbi path, which erases short steps (51% false alarms).
 
 ## Conventions
 
