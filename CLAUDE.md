@@ -11,7 +11,7 @@ ModelTemplate turns pre-quantized / pretrained models into **single TensorRT eng
 - `OCR/` — work in progress: YOLO26 text-line detector fine-tuned on SROIE (`det.py`, engine built with `../Detector/train.py`) a deskew benchmark (`deskew.py`) and `dewarp/` (photo of a curved page -> flat A4 on the CPU: image-processing boundary + homography/Coons remap; optional YOLO26n-pose paper keypoints, paused; plan in its README). No recognizer yet.
 - `FaceID/` — ArcFace ResNet100 INT8 → QDQ engine, evaluated on LFW / CFP-FP / AgeDB-30 (`eval.py` only, no train).
 - `Motion/` — background model for fixed cameras as a stateful TensorRT engine (no trained weights); see its README; the module docstrings in `model.py`, `run.py`, `build.py` document inputs, state layout and options.
-- `ActionClassifier/` — small classifiers on short windows of keypoints, one subfolder per task. `handwash/`: WHO hand-washing step (10 fps x 1 s windows) and washing time from MediaPipe hand landmarks; `hands.py` rebuilds MediaPipe HandLandmarker (palm detector, fixed-shape 2-hand NMS, GridSample rotated crop, landmarks, tracking state in/out) as one TensorRT graph; `train.py` (TCN, `Window` = filling + normalization + TCN exported as the classifier engine), `run.py` (video -> both engines -> step per frame + washing time, alert under 40 s), `pskus_eval.py` (whole PSKUS, the settled scoring: frames +-1 s, 40 s rule). METC data in `data/handwash/metc`, PSKUS in `data/handwash/pskus`.
+- `ActionClassifier/` — small classifiers on short windows of keypoints, one subfolder per task. `handwash/`: WHO hand-washing step (10 fps x 1 s windows) and washing time from MediaPipe hand landmarks; `hands.py` rebuilds MediaPipe HandLandmarker (palm detector, fixed-shape 2-hand NMS, GridSample rotated crop, landmarks, tracking state in/out) as one TensorRT graph; `train.py` (TCN, `Window` = filling + normalization + TCN exported as the classifier engine), `run.py` (video -> both engines -> step per frame + washing time, alert under 40 s), `pskus_eval.py` (whole PSKUS, the settled scoring: frames +-1 s, 40 s rule), `seg.py` (whole-video MS-TCN, train/eval by DataSet split, the default model of `run.py`). METC data in `data/handwash/metc`, PSKUS in `data/handwash/pskus`.
 - `peoplenet/` — NGC PeopleNet INT8: `patch_qdq.py` (calibration cache -> explicit Q/DQ, result on HF), `run.py` (video demo). Only the code is in git; the NGC files (`cnn/`, `cnn_int8/`, NVIDIA license) and outputs are ignored.
 
 ## Running
@@ -79,6 +79,7 @@ Measured results that should steer new work (RTX 3050 Ti Laptop, TensorRT 11.x).
   - Settled scoring: frames within ±1 s (92.3 / 73.0 on 3000 PSKUS videos). Judge a wash by the WHO 40 s rule on hand span: 92% of short washes caught, 5% false alarms.
   - The METC-trained step rule raises false alarms on ~40% of complete washes: train on PSKUS before using it.
   - A camera that does not see the palms (DataSet5 camera105) finds no hands at all.
+  - Whole-video MS-TCN (`seg.py`, default in `run.py`) + Viterbi beats the window model and stops the flicker. Split PSKUS by DataSet (val 8, test 2 + 7, never random videos). Test: +-1 s 87.9 / 86.3, step-rule false alarms 0%, 40 s rule 2.6%. Judge "step done" by expected seconds (sum of probabilities >= 1.5 s), not by the Viterbi path, which erases short steps (51% false alarms).
 
 ## Conventions
 

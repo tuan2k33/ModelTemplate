@@ -21,6 +21,43 @@ Settled scoring (the user's call): frames count as right within +-1 s of a label
 
 On METC validation (14 people never seen in training) frames +-1 s are 79.4 / 76.0.
 
+This window model is now the fallback: `run.py` uses the whole-video model below by default (test PSKUS 2 + 7: 87.9 / 86.3 at +-1 s, no flicker, 0-3% false alarms).
+
+## Whole-video model (seg.py, default in run.py)
+
+The 1 s window above flickers by construction (`1116222203433`). `seg.py` labels the whole video at once instead:
+
+```
+landmarks (any fps) -> 10 fps, same filling / normalization as the window (hand size averaged over 1 s) + diffs + presence
+  -> MS-TCN: 3 stages x 10 dilated residual Conv1d (dilation 1..512, ~100 s of context), width 64, 514k params
+  -> mean of 2 seeds x 8 test-time views (4 rotations x mirror)
+  -> Viterbi with a fixed penalty per step change (5, from val) -> one clean segment per step
+```
+
+Trained on METC + PSKUS with the split by DataSet (whole sites and periods unseen, never a random video split): train METC + PSKUS 1, 3, 4, 5, 6, 9, 10, 11 (2049 videos), **val PSKUS 8** (567, every choice tuned here), **test PSKUS 2 + 7** (595, run once at the end). Loss: cross-entropy weighted by (1/frequency)^0.6 + the MS-TCN smoothing loss (0.15), 40 epochs, EMA weights; augmentation: 360 rotation + mirror, hand drop, speed 0.8-1.25. A step is "done" when its expected time (sum of probabilities) reaches 1.5 s, not when the Viterbi path keeps it: the path drops short steps, and that alone gave 51% false alarms.
+
+| | val (DataSet 8) | **test (DataSet 2 + 7)** | target |
+|---|---|---|---|
+| frames +-1 s: accuracy / macro | 94.2 / 80.0 | **87.9 / 86.3** | 90 / 80 |
+| frames +-0.5 s | 93.3 / 74.5 | 85.5 / 82.7 | |
+| per class +-1 s (other, 1-6) | 95 92 80 62 84 71 75 | 89 81 89 84 90 82 89 | |
+| step changes per minute (labels) | 3.3 (4.0) | 6.4 (8.3) | smooth |
+| segments < 1 s per minute | 0.1 | 0.2 | |
+| segmental edit score | 72.3 | 66.3 | |
+| steps rule: complete washes alerted / incomplete caught | 2.9% / 80.3% | **0.0% / 58.6%** | <= 10% |
+| 40 s rule: long-enough washes alerted / short caught | 7.7% / 92% | **2.6% / 84%** | <= 10% |
+| either rule | 3.4% / 82.5% | 0.0% / 71.2% | |
+
+- Macro and false alarms meet the target on test; accuracy misses it by 2 points. Test labels switch twice as often as val (8.3 vs 4.0 changes per minute), and the timeline keeps fewer, longer segments (6.4): the smoothing that val chose costs frames at the borders of short steps there. Not retuned on test.
+- The steps rule is now usable (old window model: 42% false alarms), but it is conservative on test: 59% of the incomplete washes caught.
+- Tried and dropped on val: logit adjustment by class prior (worse), a 3rd seed (training crashed twice in cuDNN backward on the 4 GB GPU; run GPU jobs one at a time).
+
+```bash
+python seg.py train --name seg-e40-s0 --epochs 40 --wpow 0.6 --seed 0        # -> weight/<name>/model.pt, model.onnx (dynamic batch and length), metrics.json
+python seg.py eval weight/seg-e40-s0 weight/seg-e40-s1 --set val --penalty 5 --alert 1.5 --soft --tta   # --set test once
+python run.py video.mp4 --out out/video.mp4                                   # seg ensemble by default; --model weight/tcn-r10-s1-center-v2 for the window model
+```
+
 ## Data
 
 [METC subset](https://zenodo.org/records/5808789) of the Latvian hand-washing dataset (CC-BY-4.0): 212 videos (211 distinct), 72 people each washing at 3 sinks, camera above the sink, 640x480 at 16 fps, one label per frame. Downloaded to `data/handwash/metc/` (shared `~/.dev/data`). Validation = the 14 people with id % 5 == 0 (42 videos), never seen in training.

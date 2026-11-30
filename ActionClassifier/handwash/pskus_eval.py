@@ -49,7 +49,8 @@ def cached():
 def washing_time():
     """Washing seconds per video from PSKUS statistics.csv (its washing_duration and movement_1 columns are glued: "15.65.8")."""
     out = {}
-    for line in list(csv.reader(open(ROOT / "statistics.csv")))[1:]:
+    f = ROOT / "statistics.csv" if (ROOT / "statistics.csv").exists() else Path("cache/pskus_statistics.csv")  # the Zenodo file, also kept in cache
+    for line in list(csv.reader(open(f)))[1:]:
         m = re.fullmatch(r"(\d+\.\d)(\d+\.\d)", line[7])
         out[line[0][:-4]] = float(m.group(1) if m else line[7])
     return out

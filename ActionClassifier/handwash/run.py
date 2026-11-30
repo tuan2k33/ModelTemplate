@@ -132,25 +132,31 @@ def model_window(folder):
 
 
 if __name__ == "__main__":
+    import seg  # here, not at the top: seg imports run
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
     ap.add_argument("--out", help="video with the step in the corner (and the true step with --labels), H264")
     ap.add_argument("--landmarks", action="store_true", help="also draw the hand landmarks in --out")
     ap.add_argument("--csv", help="per frame: time, the 7 logits (before voting), voted label")
-    ap.add_argument("--model", default="weight/tcn-r10-s1-center-v2", help="folder of a train.py run (10 fps x 1 s labelled at its middle, landmarks of the 0.3-threshold engine)")
+    ap.add_argument("--model", nargs="+", default=seg.MODELS, help="seg.py runs (whole-video model, several = ensemble; default) or one train.py run (1 s window TCN, e.g. weight/tcn-r10-s1-center-v2)")
     ap.add_argument("--smooth", type=float, default=1.0, help="seconds over which the most frequent label wins (centred)")
     ap.add_argument("--labels", help="METC annotation .json: print the frame accuracy")
     ap.add_argument("--window", default="model", choices=["model", "native"],
                     help="model: frames at the rate the model was trained at (resampled from the video); native: every frame of the video")
     a = ap.parse_args()
     torch.cuda.set_stream(torch.cuda.Stream())  # TensorRT warns about (and syncs on) the default stream
-    clf = Classifier(a.model)
+    whole = "stages" in json.load(open(Path(a.model[0]) / "metrics.json"))
+    clf = None if whole else Classifier(a.model[0])
     lm, pr, x, p, fps, H, W, ms = landmarks(a.video)
     n = len(x)
-    rate, seconds, anchor, interp = model_window(a.model)
     t1 = time.time()
-    logit, lab = classify(clf, x, p, fps, H, W, fps if a.window == "native" else rate, seconds, a.smooth, anchor, interp)
-    conf = torch.sigmoid(logit[torch.arange(n), torch.from_numpy(lab).cuda()]).cpu().numpy()  # confidence of the shown step
+    if whole:  # whole video at once, Viterbi: clean step-to-step timeline; confidence = probability of the shown step
+        lp, lab, expected = seg.whole_video(a.model, x, p, fps, W / H)
+        logit, conf = torch.from_numpy(lp).cuda(), np.exp(lp[np.arange(n), lab])
+    else:
+        rate, seconds, anchor, interp = model_window(a.model[0])
+        logit, lab = classify(clf, x, p, fps, H, W, fps if a.window == "native" else rate, seconds, a.smooth, anchor, interp)
+        conf = torch.sigmoid(logit[torch.arange(n), torch.from_numpy(lab).cuda()]).cpu().numpy()  # confidence of the shown step
     t2 = time.time()
     print(f"{n} frames ({n / fps:.1f} s at {fps:.0f} fps): hands {ms:.2f} ms/frame incl. decode, "
           f"windows + classifier {(t2 - t1) * 1000:.0f} ms for all {n}")
@@ -159,6 +165,9 @@ if __name__ == "__main__":
             print(f"  {b:6.1f}-{e:6.1f} s  {STEPS[s]}")
     done = {STEPS[s]: round(float((lab == s).sum()) / fps, 1) for s in range(1, len(STEPS))}
     print("seconds per step:", done)
+    if whole:
+        miss = [STEPS[k + 1] for k in range(len(expected)) if expected[k] < seg.ALERT]
+        print(f"steps: " + (f"ALERT, missing {miss}" if miss else "all six done") + f" (expected seconds {np.round(expected, 1).tolist()}, alert under {seg.ALERT} s)")
     span = hand_span(p, fps)
     print(f"washing (first to last hand) {span:.1f} s: " + (f"ALERT, under the WHO {WHO_SECONDS} s" if span < WHO_SECONDS else "compliant"))
     if a.csv:
