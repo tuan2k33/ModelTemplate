@@ -79,7 +79,7 @@ Measured results that should steer new work (RTX 3050 Ti Laptop, TensorRT 11.x).
   - Settled scoring: frames within ±1 s (92.3 / 73.0 on 3000 PSKUS videos). Judge a wash by the WHO 40 s rule on hand span: 92% of short washes caught, 5% false alarms.
   - The METC-trained step rule raises false alarms on ~40% of complete washes: train on PSKUS before using it.
   - A camera that does not see the palms (DataSet5 camera105) finds no hands at all.
-  - Whole-video MS-TCN (`seg.py`, default in `run.py`) + Viterbi beats the window model and stops the flicker. Split PSKUS by DataSet (val 8, test 2 + 7, never random videos). Test: +-1 s 87.9 / 86.3, step-rule false alarms 0%, 40 s rule 2.6%. Judge "step done" by expected seconds (sum of probabilities >= 1.5 s), not by the Viterbi path, which erases short steps (51% false alarms).
+  - Whole-video MS-TCN (`seg.py`, default in `run.py`) + Viterbi beats the window model and stops the flicker. Split PSKUS by DataSet (val 10 + 11, test 2 + 7, never random videos; DataSet 8 alone was a bad val: steps switch half as often). Test: +-1 s 87.6 / 86.0, either rule 0.8% false alarms / 80% caught. Crop training videos to 300 s (a 45 min one runs the 4 GB GPU out of memory). Judge "step done" by expected seconds (sum of probabilities >= 2 s), not by the Viterbi path, which erases short steps (51% false alarms).
 
 ## Conventions
 

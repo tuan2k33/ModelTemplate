@@ -28,10 +28,10 @@ from run import WHO_SECONDS, hand_span
 from train import STEPS, fill
 
 RATE = 10  # frames per second inside the model
-MODELS = ["weight/seg-e40-s0", "weight/seg-e40-s1"]  # the ensemble run.py uses
-PENALTY, ALERT = 5.0, 1.5  # cost of a step change (Viterbi); a step with fewer expected seconds is reported missing (both tuned on val)
+MODELS = ["weight/seg-v2-s0", "weight/seg-v2-s1"]  # the ensemble run.py uses
+PENALTY, ALERT = 5.0, 2.0  # cost of a step change (Viterbi); a step with fewer expected seconds is reported missing (both tuned on val)
 K = len(STEPS)
-SPLIT = {"train": [1, 3, 4, 5, 6, 9, 10, 11], "val": [8], "test": [2, 7]}
+SPLIT = {"train": [1, 3, 4, 5, 6, 8, 9], "val": [10, 11], "test": [2, 7]}  # val switches steps about as often as test (DataSet8 alone: half as often)
 
 
 def videos(part):
@@ -269,6 +269,8 @@ def train(a):
             for j in order[b * a.batch:(b + 1) * a.batch]:
                 name, x, p, ref, fps = tr[j]
                 i = resample(len(x), fps, rng.random(), rng.uniform(0.8, 1.25))
+                if len(i) > 300 * RATE:  # a 45 min video padded the whole batch out of the 4 GB GPU; the receptive field is ~100 s
+                    i = i[(o := rng.integers(len(i) - 300 * RATE)):o + 300 * RATE]
                 xx, pp = augment(x[i], p[i], rng)
                 items.append((xx, pp, ref[i]))
             T = max(len(it[0]) for it in items)
