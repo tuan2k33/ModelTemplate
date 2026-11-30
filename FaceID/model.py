@@ -1,5 +1,6 @@
-"""ONNX Model Zoo ArcFace ResNet100 INT8 (QLinear) converted to QDQ for TensorRT, plus an engine runner.
-Input: uint8 NHWC aligned face (112x112 RGB). Output: float [N,512] embedding (not normalized)."""
+"""Face embedding engines for TensorRT, plus an engine runner. Input: uint8 NHWC aligned face (112x112 RGB). Output: float [N,512] embedding (not normalized).
+auraface (default, Apache-2.0): fal/AuraFace-v1 ResNet100 FP32, quantized here to INT8 Q/DQ (onnxruntime static quantization, calibrated on CALFW faces).
+arcface (non-commercial weights): ONNX Model Zoo ArcFace ResNet100 INT8 (QLinear) converted to QDQ."""
 import subprocess
 from pathlib import Path
 
@@ -13,21 +14,23 @@ from onnx import TensorProto as T, helper as h, numpy_helper as nh
 CACHE = Path("cache")
 ZOO = CACHE / "arcfaceresnet100-11-int8.onnx"
 ZOO_URL = "https://huggingface.co/onnxmodelzoo/arcfaceresnet100-11-int8/resolve/main/arcfaceresnet100-11-int8.onnx"
+AURA = CACHE / "auraface.onnx"
+AURA_URL = "https://huggingface.co/fal/AuraFace-v1/resolve/main/glintr100.onnx"
 MAXHW = 512
 BATCH = 64
 SIDE = 112
 
 
-def front_end():
-    """uint8 NHWC `image` of any size -> float NCHW `_mulscalar0` (112x112, (x-127.5)/128), inside the engine."""
+def front_end(out="_mulscalar0", std=128.0):
+    """uint8 NHWC `image` of any size -> float NCHW `out` (112x112, (x-127.5)/std), inside the engine."""
     i64 = lambda n, v: nh.from_array(np.array(v, np.int64), n)
     f32 = lambda n, v: nh.from_array(np.array(v, np.float32), n)
-    inits = [f32("pre_sub", 127.5), f32("pre_mul", 1 / 128), i64("pre_s0", [0]), i64("pre_s2", [2]), i64("pre_hw", [SIDE, SIDE])]
+    inits = [f32("pre_sub", 127.5), f32("pre_mul", 1 / std), i64("pre_s0", [0]), i64("pre_s2", [2]), i64("pre_hw", [SIDE, SIDE])]
     nodes = [h.make_node("Cast", ["image"], ["pre_f0"], to=T.FLOAT), h.make_node("Transpose", ["pre_f0"], ["pre_f"], perm=[0, 3, 1, 2]),
              h.make_node("Shape", ["pre_f"], ["pre_shp"]), h.make_node("Slice", ["pre_shp", "pre_s0", "pre_s2"], ["pre_nc"]),
              h.make_node("Concat", ["pre_nc", "pre_hw"], ["pre_sizes"], axis=0),
              h.make_node("Resize", ["pre_f", "", "", "pre_sizes"], ["pre_r"], mode="linear", coordinate_transformation_mode="half_pixel"),
-             h.make_node("Sub", ["pre_r", "pre_sub"], ["pre_c"]), h.make_node("Mul", ["pre_c", "pre_mul"], ["_mulscalar0"])]
+             h.make_node("Sub", ["pre_r", "pre_sub"], ["pre_c"]), h.make_node("Mul", ["pre_c", "pre_mul"], [out])]
     return nodes, inits
 
 
@@ -106,6 +109,49 @@ def qdq_model():
     g = h.make_graph(pre_nodes + nodes, "qdq", [h.make_tensor_value_info("image", T.UINT8, ["N", "H", "W", 3])],
                      [h.make_tensor_value_info("fc1", T.FLOAT, [None, 512])], list({i.name: i for i in inits}.values()))
     return h.make_model(g, opset_imports=[h.make_opsetid("", 13)], ir_version=8)
+
+
+def fetch(path, url):
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["curl", "-fsSL", "-C", "-", "-o", str(path), url], check=True)
+    return path
+
+
+def aura_model(calib=None, method="minmax"):
+    """AuraFace with the uint8 front end ((x-127.5)/127.5, RGB as InsightFace). calib: float NCHW normalized faces [n,3,112,112] -> INT8 Q/DQ
+    (Q/DQ only on the Conv / Gemm inputs, int8 symmetric activations, per-channel weights; PReLU, BatchNorm, Add stay FP16), else the FP32 graph (built FP16 by TensorRT)."""
+    m = onnx.load(fetch(AURA, AURA_URL))
+    m.graph.output[0].type.tensor_type.shape.dim[0].dim_param = "N"
+    if calib is not None:
+        from onnxruntime.quantization import CalibrationDataReader, CalibrationMethod, QuantFormat, QuantType, quantize_static
+
+        class Reader(CalibrationDataReader):
+            def __init__(self):
+                self.it = iter([{"data": calib[i:i + 8]} for i in range(0, len(calib), 8)])
+
+            def get_next(self):
+                return next(self.it, None)
+
+        from onnxruntime.quantization.shape_inference import quant_pre_process
+        src, dst = CACHE / "auraface-dyn.onnx", CACHE / "auraface-qdq-bare.onnx"
+        onnx.save(onnx.version_converter.convert_version(m, 19), src)  # opset 19: Q/DQ take the FP16 scales of the converted graph (no Casts around them)
+        quant_pre_process(str(src), str(src), skip_symbolic_shape=True)  # folds BatchNorm into the conv before it, so no Q/DQ sits between them
+        quantize_static(str(src), str(dst), Reader(), quant_format=QuantFormat.QDQ, op_types_to_quantize=["Conv", "Gemm"], activation_type=QuantType.QInt8, weight_type=QuantType.QInt8,
+                        per_channel=True, calibrate_method={"minmax": CalibrationMethod.MinMax, "percentile": CalibrationMethod.Percentile,
+                                                            "entropy": CalibrationMethod.Entropy}[method],
+                        extra_options={"ActivationSymmetric": True, "WeightSymmetric": True, "QuantizeBias": False, "CalibMaxIntermediateOutputs": 3})  # 7 GB RAM: reduce every 3 batches (ORT raises "No data" when the batch count is a multiple of it); float biases: TensorRT takes no int32 DequantizeLinear
+        from onnxconverter_common import float16
+        m = float16.convert_float_to_float16(onnx.load(dst), keep_io_types=True)  # the float ops between Q/DQ (PReLU, BatchNorm, Add) in FP16
+    nodes, inits = front_end("data", 127.5)
+    g = m.graph
+    del g.input[:]
+    g.input.append(h.make_tensor_value_info("image", T.UINT8, ["N", "H", "W", 3]))
+    rest = list(g.node)
+    del g.node[:]
+    g.node.extend(nodes + rest)
+    g.initializer.extend(inits)
+    return m
 
 
 class Engine:

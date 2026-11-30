@@ -9,8 +9,8 @@ ModelTemplate turns pre-quantized / pretrained models into **single TensorRT eng
 - `Classifier/` — frozen INT8 backbone (ResNet50 or DINOv3 ConvNeXt-T, Q/DQ ONNX pulled from the user's HF repos, built by `export.py`) + small MLP head trained on cached embeddings.
 - `Detector/` — YOLO26 FP16 engine with the letterbox built into the graph. INT8 is only an option (`quantize.py`, hand-placed Q/DQ, SiLU float or as an int8 lookup table); it is slower than FP16 here, see its README.
 - `OCR/` — work in progress: YOLO26 text-line detector fine-tuned on SROIE (`det.py`, engine built with `../Detector/train.py`) a deskew benchmark (`deskew.py`) and `dewarp/` (photo of a curved page -> flat A4 on the CPU: image-processing boundary + homography/Coons remap; optional YOLO26n-pose paper keypoints, paused; plan in its README). No recognizer yet.
-- `FaceID/` — ArcFace ResNet100 INT8 → QDQ engine, evaluated on LFW / CFP-FP / AgeDB-30 (`eval.py` only, no train).
-- `Motion/` — background model for fixed cameras as a stateful TensorRT engine (no trained weights); see its README; the module docstrings in `model.py`, `run.py`, `build.py` document inputs, state layout and options.
+- `FaceID/` — AuraFace ResNet100 (Apache-2.0) FP16 engine, `--prec int8` option (onnxruntime static quantization, calibrated on CALFW); the non-commercial ArcFace Zoo INT8 → QDQ kept as `--net arcface`. Evaluated on LFW / CFP-FP / AgeDB-30 (`eval.py` only, no train).
+- `Motion/` — background model for fixed cameras as a stateful TensorRT engine (no trained weights); see its README; the module docstrings in `model.py`, `run.py`, `motion.py` document inputs, state layout and options.
 - `ActionClassifier/` — small classifiers on short windows of keypoints, one subfolder per task. `handwash/`: WHO hand-washing step (10 fps x 1 s windows) and washing time from MediaPipe hand landmarks; `hands.py` rebuilds MediaPipe HandLandmarker (palm detector, fixed-shape 2-hand NMS, GridSample rotated crop, landmarks, tracking state in/out) as one TensorRT graph; `train.py` (TCN, `Window` = filling + normalization + TCN exported as the classifier engine), `run.py` (video -> both engines -> step per frame + washing time, alert under 40 s), `pskus_eval.py` (whole PSKUS, the settled scoring: frames +-1 s, 40 s rule), `seg.py` (whole-video MS-TCN, train/eval by DataSet split, the default model of `run.py`). METC data in `data/handwash/metc`, PSKUS in `data/handwash/pskus`.
 - `peoplenet/` — NGC PeopleNet INT8: `patch_qdq.py` (calibration cache -> explicit Q/DQ, result on HF), `run.py` (video demo). Only the code is in git; the NGC files (`cnn/`, `cnn_int8/`, NVIDIA license) and outputs are ignored.
 
@@ -30,7 +30,7 @@ cd OCR           && python det.py --epochs 50 && python deskew.py
 cd OCR/dewarp    && python dewarp.py photo.jpg flat.jpg && python bench_uvdoc.py   # UVDoc benchmark in data/uvdoc
 cd FaceID        && python eval.py --sets lfw --pairs 600
 cd ActionClassifier/handwash && python extract.py --mode engine --conf 0.3 && python train.py --kpt cache/kpt-engine-0.3 --head tcn --fill copy --rate 10 --seconds 1 --anchor center --name tcn-r10-s1-center-v2 && python run.py video.mp4 --out out/video.mp4
-cd Motion        && python run.py in.mp4 out.mp4 [--detector ../Detector/weight/coco/model.onnx]   # background model; build.py makes the fused multi-camera engine
+cd Motion        && python run.py in.mp4 out.mp4                    # background model: moving regions boxed + learned background
 cd Motion        && python motion.py in.mp4 --mask out/motion.mp4 --background out/bg.png   # motion video + last background, same engine
 ```
 
@@ -58,12 +58,10 @@ Measured results that should steer new work (RTX 3050 Ti Laptop, TensorRT 11.x).
   - Upscaling small images to 224 is what keeps the frozen filters at their learned scale. 192/160 inputs, or a ResNet stem without stride, lose accuracy.
   - "Full int8 / no transposes" was chased hard and lost to the standard-op graph on TensorRT. Attempts that lost: int8 depthwise, NCHW LayerNorm, an int8 residual stream (a few channels are 100-500x the median), and LayerNorm reading int8. A custom NVRTC plugin was faster (33.7 vs 46.7 ms at batch 64) but was dropped by choice: no custom ops.
   - Refit to reuse an engine either crashes or makes the engine 25-48% slower.
-- **FaceID:** a QLinear model with uint8 activations and non-zero zero-points converts to int8 Q/DQ with exact weights and no accuracy loss (LFW 99.62).
+- **FaceID:** a QLinear model with uint8 activations and non-zero zero-points converts to int8 Q/DQ with exact weights and no accuracy loss (ArcFace LFW 99.62). AuraFace INT8 keeps FP32 accuracy but is slower than FP16 (64.7 vs 60.3 ms per 64 faces; onnxruntime's Q/DQ on every op: 100.7), so FP16 is the default; cause still open. onnxruntime calibration on 7 GB RAM needs `CalibMaxIntermediateOutputs` and `QuantizeBias: False` (TensorRT rejects int32 DequantizeLinear).
 - **PeopleNet:** TensorRT 10/11 ignores implicit calibration caches. Turn the cache into explicit Q/DQ: 3.6 ms INT8 vs 5.0 ms FP16, same person counts. Give every conv its own Q/DQ pair (see the NaN bug above).
 - **Motion:**
-  - Boosting detector scores with the motion mask does not help on clear video: 93-95% of the low-score false boxes sit on real moving objects.
-  - It helps only on degraded frames with a small model, so the boost is fixed at a harmless +0.5 logit.
-  - Nothing is trained on top of the detector (the user's choice).
+  - Boosting detector scores with the motion mask does not help on clear video: 93-95% of the low-score false boxes sit on real moving objects. It helped only on degraded frames with a small model; the fusion with YOLO26 was removed on 2026-11-30 (the user's call), Motion is the background model alone.
 - **OCR:**
   - The text-line detector reaches mAP50 0.976 on SROIE.
   - For deskew, Fourier beats the projection profile (median 0.03°).

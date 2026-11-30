@@ -3,7 +3,7 @@
 The mask is computed at 180x320 and scaled to the video size (nearest), the background is scaled bilinearly."""
 import argparse, subprocess, time
 
-import cv2, numpy as np, torch
+import cv2, torch
 
 from model import CACHE, VER, Engine, compile_engine, export
 

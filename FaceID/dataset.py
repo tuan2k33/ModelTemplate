@@ -1,6 +1,6 @@
 """Face verification sets. load(name) -> (JPEG-encoded images [2N] as uint8 tensors, same bool [N]); pair k = images 2k and 2k+1.
 decode(encoded) -> uint8 [n,112,112,3] RGB on the GPU (nvJPEG).
-lfw, cfp_fp, agedb_30: InsightFace .bin files (aligned 112x112, 6000 / 7000 / 6000 pairs), mirror gaunernst/face-recognition-eval."""
+lfw, cfp_fp, agedb_30: InsightFace .bin files (aligned 112x112, 6000 / 7000 / 6000 pairs), mirror gaunernst/face-recognition-eval; calfw for INT8 calibration."""
 import pickle, subprocess
 from pathlib import Path
 
@@ -10,7 +10,7 @@ from torchvision.io import decode_jpeg
 
 DATA = Path("data")
 HF = "https://huggingface.co/datasets/{}/resolve/main/{}"
-DATASETS = {"lfw", "cfp_fp", "agedb_30"}
+DATASETS = {"lfw", "cfp_fp", "agedb_30", "calfw"}  # calfw: calibration faces only, not evaluated
 
 
 class NumpyOnly(pickle.Unpickler):
