@@ -1,62 +1,50 @@
 # Detector
 
-YOLO26 object detection as **one FP16 TensorRT engine**: raw `uint8` image of any size in, boxes out, all on the GPU. Fine-tune on your own data with Ultralytics, export, run.
+[D-FINE](https://github.com/Peterande/D-FINE) object detection (Apache-2.0, COCO 80 classes) as **one FP16 TensorRT engine**: raw `uint8` image of any size in, boxes in image pixels out, all on the GPU. Five sizes, no lite / exact split: pick the size.
 
 ```
-uint8 image [1,H,W,3]
-  -> letterbox to 640x640, /255      (inside the engine, Ultralytics' letterbox)
-  -> YOLO26, FP16                    (Ultralytics export, NMS-free end-to-end head)
-  -> [1,300,6]  x1 y1 x2 y2 conf class   (in the letterboxed 640x640 frame)
+uint8 image [1,H,W,3] RGB
+  -> resize to 640x640 (stretched, as D-FINE was trained), /255     (inside the engine)
+  -> D-FINE, FP16                                                     (Hugging Face ustc-community/dfine-<size>-coco)
+  -> sigmoid, top 300 over queries x classes, boxes scaled to H x W  (inside the engine, D-FINE's own post-processor)
+  -> dets [1,300,6]  x1 y1 x2 y2 score class
 ```
 
-No NMS to run: the head already outputs at most 300 boxes. `predict.py` maps them back to the original image.
+No NMS: a DETR gives one box per query.
 
 ## Results
 
-COCO val2017, all 5000 images, pycocotools, `yolo26n`. Speed is GPU time per 640x640 image (`trtexec`) on an RTX 3050 Ti Laptop (4 GB), TensorRT 11.4, batch 1.
+COCO val2017, all 5000 images, pycocotools. Time is GPU time per 640x640 image (`trtexec`, CUDA graph) on an RTX 3050 Ti Laptop (4 GB), TensorRT 11.5, batch 1.
 
-| Engine | mAP50-95 | mAP50 | mAP75 | Time | Size |
-|---|---|---|---|---|---|
-| **FP16 (this folder)** | **40.21** | 55.77 | 43.56 | **1.5 ms** | 49 MB |
-| FP32 | 40.23 | 55.80 | 43.58 | 3.2 ms | 65 MB |
-| INT8, Ultralytics `int8=True` export | 36.82 | 53.17 | 40.11 | 3.6 ms | 51 MB |
+| Size | Params | mAP50-95 | mAP50 | mAP75 | Time | Paper mAP |
+|---|---|---|---|---|---|---|
+| n | 3.8M | 42.79 | 60.23 | 45.44 | 2.5 ms | 42.8 |
+| s | 10M | 48.42 | 65.41 | 52.52 | 4.9 ms | 48.5 |
+| m | 19M | 52.23 | 69.82 | 56.52 | 7.6 ms | 52.3 |
+| l | 31M | 53.92 | 71.65 | 58.33 | 9.1 ms | 54.0 |
+| x | 62M | 55.69 | 73.76 | 60.12 | 14.6 ms | 55.8 |
 
-FP16 loses nothing against FP32 and is 2x faster. **The default engine is FP16**; INT8 is an option (`quantize.py`) and does not pay off on this GPU. The Ultralytics INT8 export loses about 3.4 points and is not faster: YOLO's SiLU activation cannot be fused into the conv, so every layer becomes four kernels (INT8 conv, dequantize, float SiLU, quantize) and only about 20% of the time is the INT8 conv itself. Calibrating on 1000 COCO images instead of 4 did not help (MinMax 31.7, Entropy 34.9, Percentile 36.4 against 36.4 for the 4 images, on a held-out half of val2017).
+The FP16 engines match the paper's FP32 numbers within 0.1 point. A 1080p input costs about 0.2 ms more than 640x640 (the resize). The YOLO26n FP16 engine this folder used before gave 40.2 mAP at 1.5 ms; D-FINE-n gives 42.8 at 2.5 ms.
 
-`quantize.py` places the Q/DQ by hand instead (TensorRT 11.5, first 500 val2017 images, so not comparable to the table above):
-
-| Engine (first 500 images) | mAP50-95 | mAP50 | Time |
-|---|---|---|---|
-| FP16 | 44.8 | 61.2 | 1.5 ms |
-| INT8, SiLU in FP16 (`--silu float`, default) | 43.2 | 59.3 | 1.7-2.1 ms |
-| INT8, SiLU as an int8 lookup table (`--silu lut`) | 42.8 | 58.9 | 3.0 ms |
-
-INT8 times vary between builds of the same ONNX (TensorRT picks different tactics); FP16 stays at 1.5 ms.
-
-Only the 69 convs followed by SiLU are int8 (backbone and neck); the detect head, the attention blocks and the 33 other convs stay FP16. The lookup table keeps the activations int8 between layers but its `Gather` is a kernel of its own, so it is the slowest.
-TensorRT 11.5 silently returns NaN/0 for a conv with a plain FP16 input and per-channel int8 weights (`lut_unit4.py`); `quantize.py` avoids it by giving every int8 conv its own input Q/DQ.
+Only the COCO-only checkpoints are used: the `obj2coco` / `obj365` ones are pretrained on Objects365, whose terms are "academic purpose only" (see [MODELZOO.md](../MODELZOO.md)).
 
 ## Usage
 
-Needs an NVIDIA GPU, PyTorch with CUDA, TensorRT 11 (Python package plus `trtexec` on `PATH`), `ultralytics`, `onnx`, `cuda-python`, `torchvision`, `pillow`. Run from `Detector/`:
+Needs an NVIDIA GPU, PyTorch with CUDA, TensorRT 11 (Python package plus `trtexec` on `PATH`), `transformers` (D-FINE), `onnx`, `cuda-python`, `torchvision`, `pycocotools`, `pillow`. Run from `Detector/`:
 
 ```bash
-cd Detector
-python train.py --epochs 0 --name coco                  # COCO yolo26n as it is -> weight/coco/model.engine
-python train.py path/to/data.yaml --epochs 100 --name mine   # fine-tune on your data (Ultralytics dataset yaml), then export
-python predict.py weight/coco/model.engine image.jpg --out result.jpg
-python eval.py weight/coco/model.engine                 # COCO val2017 mAP, needs data/coco (images.cocodataset.org)
-python quantize.py [--model weight/mine/weights/best.pt --images calib_dir] --name mine-int8   # optional INT8 engine (see Results)
+python export.py n s m l x                            # -> weight/dfine-<size>/model.onnx, model.engine
+python predict.py weight/dfine-l/model.engine image.jpg --out result.jpg
+python eval.py weight/dfine-l/model.engine [--limit 500]   # COCO val2017 mAP, needs data/coco (images.cocodataset.org)
 ```
 
-`train.py` options: `--model` (start weights, default `cache/yolo26n.pt`, downloaded on first use), `--epochs` (0 = export only), `--batch` (default 16, use 8 on a 4 GB GPU), `--name`. Each run writes `weight/<name>/`: `weights/best.pt` and the Ultralytics training files, `model.onnx` and `model.engine`. `predict.py` reads the class names from the `.onnx` next to the engine.
+`predict.py` reads the class names from the `.onnx` next to the engine. `probe.py` prints every tensor D-FINE exposes (encoder maps, query vectors, box-edge distributions, cross-attention); `zs.py` tests instance masks from them with nothing trained (work in progress).
 
-Code: `train.py` (train and export), `model.py` (letterbox graph, FP16 ONNX wrapper, engine runner), `predict.py`, `eval.py`, `quantize.py` (optional INT8). Debug tools for the INT8 graph: `lut_dbg.py` (TensorRT against onnxruntime, layer by layer), `lut_layers.py` (convs TensorRT did not fuse to int8), `lut_unit4.py` (the TensorRT bug above).
+Code: `model.py` (export with pre- and post-processing, engine runner), `export.py`, `predict.py`, `eval.py`. `lut_unit4.py` and `lut_layers.py` are TensorRT Q/DQ debugging tools kept for the INT8 backbones of Classifier.
 
 ## Limits
 
 - The engine is specific to the GPU and TensorRT version that built it. Batch 1, image sides from 8 to 2048.
-- Images are letterboxed to 640x640 (aspect ratio kept, padded with gray), so small objects in large images get small. Training at another size would need `SIDE` in `model.py` changed.
-- Boxes can fall slightly outside the image (a few pixels); clip them if you need to.
-- `eval.py` only makes sense for COCO-trained engines. The mAP above is for the pretrained COCO `yolo26n`, not for a fine-tuned one.
-- YOLO26 is AGPL-3.0 (Ultralytics).
+- The image is stretched to 640x640 (D-FINE's training resize), so very wide or tall images lose detail on their long side.
+- Boxes can fall slightly outside the image; clip them if you need to.
+- No fine-tuning script: the COCO checkpoints are used as they are.
