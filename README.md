@@ -25,6 +25,8 @@ Measurements in the READMEs come from an RTX 3050 Ti Laptop (4 GB) with TensorRT
 
 ## Plan
 
+Candidate models per task, with the license of their weights and their training data: [MODELZOO.md](MODELZOO.md).
+
 Every model must allow **commercial use**; a model that does not gets replaced. DINOv3 stays under its own license. YOLO (AGPL) is being dropped: Detector and OCR will move to Apache-2.0 models. Each task will get a light version (INT8, fast) and an accurate one (large backbone, FP16, ~10 fps). Today:
 
 | Folder | Model | License | Commercial use |

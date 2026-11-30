@@ -13,6 +13,8 @@ ModelTemplate turns pre-quantized / pretrained models into **single TensorRT eng
 - `Motion/` — background model for fixed cameras as a stateful TensorRT engine (no trained weights); see its README; the module docstrings in `model.py`, `run.py`, `motion.py` document inputs, state layout and options.
 - `peoplenet/` — NGC PeopleNet INT8: `patch_qdq.py` (calibration cache -> explicit Q/DQ, result on HF), `run.py` (video demo). Only the code is in git; the NGC files (`cnn/`, `cnn_int8/`, NVIDIA license) and outputs are ignored.
 
+`MODELZOO.md` lists candidate open-source models per task with weights license and training data (checked 2026-11-30); check it before picking a model and keep it current.
+
 Keypoint action models (handwash) moved to `../ActionRecognition` on 2026-11-30.
 
 ## Running
