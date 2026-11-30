@@ -28,7 +28,7 @@ Tier: **lite** = INT8 (at most FP16), fast; **exact** = large backbone, FP16, ~1
 
 | Model | Weights | Data | | Source | Tier |
 |---|---|---|---|---|---|
-| D-FINE N / S / M / L / X, `*-coco` | Apache-2.0 | COCO | 🟡 | HF `ustc-community/dfine-*-coco`, github.com/Peterande/D-FINE | N: lite; L / X: exact |
+| D-FINE N / S / M / L / X, `*-coco` | Apache-2.0 | COCO | 🟡 | HF `ustc-community/dfine-*-coco`, github.com/Peterande/D-FINE | **chosen for Detector** (2026-12-01): N / S lite, L / X exact |
 | D-FINE `*_obj365`, `*_obj2coco` | Apache-2.0 tag, but the repo says *"should not be assumed to be commercially cleared"* | Objects365 ("academic purpose only") | ⚠️ | same | — |
 | RF-DETR Nano / Small / Medium / Large | Apache-2.0 | COCO, **pretrained on Objects365** (paper arXiv 2511.09554; no caveat from Roboflow) | ⚠️ | github.com/roboflow/rf-detr, HF `Roboflow/rf-detr-*` | candidate |
 | RF-DETR Atto / Femto / Pico / XL / 2XL, NAS | Roboflow PML 1.0 (self-hosted commercial use needs the Enterprise add-on) | | ❌ | `pip install "rfdetr[plus]"` | — |
