@@ -83,3 +83,52 @@ def compile_engine(onnx_path, engine_path):
     r = subprocess.run(["trtexec", f"--onnx={onnx_path}", f"--saveEngine={engine_path}", "--minShapes=image:1x8x8x3",
                         f"--optShapes=image:1x{SIDE}x{SIDE}x3", f"--maxShapes=image:1x{MAXHW}x{MAXHW}x3"], capture_output=True, text=True)
     assert r.returncode == 0, "\n".join(l for l in r.stdout.splitlines() if "[E]" in l)
+
+
+class Features(torch.nn.Module):
+    """Frozen D-FINE for training heads on it: uint8 [B,640,640,3] RGB -> query vectors, logits, boxes (cxcywh 0..1), encoder PAN maps, backbone stages 2 and 1."""
+
+    def __init__(self, net):
+        super().__init__()
+        self.net, self.st = net, {}
+        net.model.backbone.model.encoder.stages[1].register_forward_hook(lambda m, i, o: self.st.__setitem__("s2", o))
+        net.model.backbone.model.encoder.stages[0].register_forward_hook(lambda m, i, o: self.st.__setitem__("s1", o))  # stride 4
+
+    def forward(self, image):
+        o = self.net(pixel_values=(image.float().permute(0, 3, 1, 2) / 255).half())
+        return (o.last_hidden_state, o.logits, o.pred_boxes, *o.encoder_last_hidden_state, self.st["s2"], self.st["s1"])
+
+
+def export_features(size, path, batch=8):
+    from transformers import DFineForObjectDetection
+    net = DFineForObjectDetection.from_pretrained(SIZES[size]).cuda().half().eval()
+    f = Features(net)
+    n = len(net.config.feat_strides)
+    names = ["q", "logits", "boxes"] + [f"enc{i}" for i in range(n)] + ["s2", "s1"]
+    with torch.no_grad():
+        torch.onnx.export(f, (torch.zeros(1, SIDE, SIDE, 3, dtype=torch.uint8, device="cuda"),), str(path), input_names=["image"], output_names=names,
+                          dynamic_axes={k: {0: "B"} for k in ["image"] + names}, opset_version=17, dynamo=False)
+    r = subprocess.run(["trtexec", f"--onnx={path}", f"--saveEngine={Path(path).with_suffix('.engine')}", f"--minShapes=image:1x{SIDE}x{SIDE}x3",
+                        f"--optShapes=image:{batch}x{SIDE}x{SIDE}x3", f"--maxShapes=image:{batch}x{SIDE}x{SIDE}x3"], capture_output=True, text=True)
+    assert r.returncode == 0, "\n".join(l for l in r.stdout.splitlines() if "[E]" in l)
+
+
+class TorchEngine:
+    """TensorRT runner on torch CUDA tensors: TorchEngine(path)(image=uint8 tensor) -> {output name: tensor}."""
+    DT = {trt.float32: torch.float32, trt.float16: torch.float16, trt.int32: torch.int32, trt.int64: torch.int64, trt.uint8: torch.uint8}
+
+    def __init__(self, path):
+        self.e = trt.Runtime(trt.Logger(trt.Logger.WARNING)).deserialize_cuda_engine(Path(path).read_bytes())
+        self.ctx = self.e.create_execution_context()
+        names = [self.e.get_tensor_name(i) for i in range(self.e.num_io_tensors)]
+        self.outs = [n for n in names if self.e.get_tensor_mode(n) == trt.TensorIOMode.OUTPUT]
+
+    def __call__(self, **inputs):
+        for k, x in inputs.items():
+            self.ctx.set_input_shape(k, tuple(x.shape))
+            self.ctx.set_tensor_address(k, x.data_ptr())
+        ys = {n: torch.empty(tuple(self.ctx.get_tensor_shape(n)), dtype=self.DT[self.e.get_tensor_dtype(n)], device="cuda") for n in self.outs}
+        for n, y in ys.items():
+            self.ctx.set_tensor_address(n, y.data_ptr())
+        assert self.ctx.execute_async_v3(torch.cuda.current_stream().cuda_stream)
+        return ys

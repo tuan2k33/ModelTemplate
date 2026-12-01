@@ -3,3 +3,4 @@ cache/
 weight/
 __pycache__/
 out/
+log/
