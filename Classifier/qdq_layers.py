@@ -1,4 +1,4 @@
-"""Which quantized convs did TensorRT not fuse into int8 (weights dequantized by a Scale layer, FP16 conv)? python lut_layers.py q.onnx"""
+"""Which quantized convs did TensorRT not fuse into int8 (weights dequantized by a Scale layer, FP16 conv)? python qdq_layers.py q.onnx"""
 import json, sys, onnx, tensorrt as trt
 m = onnx.load(sys.argv[1])
 lg = trt.Logger(trt.Logger.ERROR); b = trt.Builder(lg); net = b.create_network(0); p = trt.OnnxParser(net, lg); assert p.parse(m.SerializeToString())

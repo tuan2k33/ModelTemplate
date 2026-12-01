@@ -1,4 +1,4 @@
-"""TensorRT: fp16 input (no Q/DQ) -> Conv with per-channel DQ weights. Correct? python lut_unit4.py [Cout Cin]"""
+"""TensorRT: fp16 input (no Q/DQ) -> Conv with per-channel DQ weights. Correct? python qdq_unit.py [Cout Cin]"""
 import sys, numpy as np, onnx, tensorrt as trt, torch
 import torch.nn.functional as F
 from onnx import TensorProto as T, helper as h, numpy_helper as nh
