@@ -162,7 +162,18 @@ class Engine:
         return ys
 
 
+def has_plugins(onnx_path):
+    """True for graphs with ChannelLastOps plugins (the channels-last ConvNeXt): onnxruntime cannot run them, trtexec cannot build them."""
+    return any(o.domain == "nhwc" for o in onnx.load(onnx_path, load_external_data=False).opset_import)
+
+
 def compile_engine(onnx_path, engine_path):
+    """ONNX -> engine: trtexec, or for a graph with plugins ChannelLastOps' builder, which compiles the plugin kernels into the engine
+    (the engine then runs on plain TensorRT)."""
+    if has_plugins(onnx_path):
+        from channellast.engine import build
+        build(onnx_path, engine_path, {"image": ((1, 8, 8, 3), (BATCH, 64, 64, 3), (BATCH, MAXHW, MAXHW, 3))})
+        return
     r = subprocess.run(["trtexec", f"--onnx={onnx_path}", f"--saveEngine={engine_path}", "--minShapes=image:1x8x8x3",
                         f"--optShapes=image:{BATCH}x64x64x3", f"--maxShapes=image:{BATCH}x{MAXHW}x{MAXHW}x3"], capture_output=True, text=True)
     assert r.returncode == 0, "\n".join(l for l in r.stdout.splitlines() if "[E]" in l)
@@ -172,25 +183,31 @@ HUB = "tuannw/ModelTemplate"  # public HF repo, one folder per model
 BACKBONES = {"resnet50": "resnet50-qdq-int8", "convnext": "dinov3-convnext-tiny-qdq-int8"}  # folder = file stem, built by export.py
 
 
-def backbone_onnx(name):
-    """The backbone Q/DQ ONNX from the Hub (public; HF_TOKEN from the environment or the project .env is used if set), cached by huggingface_hub."""
+def backbone_onnx(name, file=None):
+    """The backbone Q/DQ ONNX (or another `file` of its folder) from the Hub (public; HF_TOKEN from the environment or the project .env is used
+    if set), cached by huggingface_hub."""
     from huggingface_hub import hf_hub_download
     token = os.environ.get("HF_TOKEN")
     if not token and Path("../.env").exists():
         token = next((l.split("=", 1)[1].strip().strip("'\"") for l in Path("../.env").read_text().splitlines() if l.startswith("HF_TOKEN=")), None)
-    return Path(hf_hub_download(HUB, f"{BACKBONES[name]}/{BACKBONES[name]}.onnx", token=token))
+    return Path(hf_hub_download(HUB, f"{BACKBONES[name]}/{file or BACKBONES[name] + '.onnx'}", token=token))
 
 
 def build_engine(name, sample):
     """Cached: backbone ONNX -> TensorRT engine (cache/<name>.engine). `sample`: a few PIL images to check the engine against the ONNX run by ORT
-    (cos > 0.9, not ~1: rounding at bin edges differs between ORT and TensorRT and compounds over the quantized layers)."""
+    (cos > 0.9, not ~1: rounding at bin edges differs between ORT and TensorRT and compounds over the quantized layers). A graph with plugins
+    is checked against check.npz instead: images and the outputs onnxruntime gave on its standard-op graph (export.py)."""
     src, eng = backbone_onnx(name), CACHE / f"{name}.engine"
     if eng.exists():
         return src, eng
     CACHE.mkdir(exist_ok=True)
     compile_engine(src, eng)
-    u8 = np.stack([arr(i) for i in sample])
-    ref = ort.InferenceSession(str(src)).run(None, {"image": u8})[0].astype(np.float32)
+    if has_plugins(src):
+        chk = np.load(backbone_onnx(name, "check.npz"))
+        u8, ref = chk["image"], chk["feat_q"].astype(np.float32)
+    else:
+        u8 = np.stack([arr(i) for i in sample])
+        ref = ort.InferenceSession(str(src)).run(None, {"image": u8})[0].astype(np.float32)
     got = Engine(eng)(u8)[0].astype(np.float32)
     cos = (ref * got).sum(1) / np.linalg.norm(ref, axis=1) / np.linalg.norm(got, axis=1)
     assert cos.min() > 0.9, f"engine differs from its ONNX source: cos {cos.min():.3f}"

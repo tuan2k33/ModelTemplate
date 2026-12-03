@@ -6,8 +6,9 @@ built once from the upstream weights and pushed to the Hugging Face Hub, so trai
 ConvNeXt: Q/DQ only where int8 math runs, the activation input and the weight of the stem/downsample MatMuls and the pointwise Linears (40 of 58).
 Depthwise convs stay FP16 (the most sensitive layers, and int8 depthwise was slower on TensorRT: layout changes around it); LayerNorm, GELU and the
 residual stream stay FP16 with no Q/DQ around them (TensorRT fuses GELU into the first pointwise GEMM and the following Q into LayerNorm).
-Layout (class NHWC): channels-last everywhere, the only transposes are the 2 around each of the 18 depthwise convs (ONNX Conv is NCHW): 36 against 47
-for the HF graph, 10% faster. A channels-first rewrite (1x1 convs, LayerNorm over channels) removed all transposes but was slower at every batch.
+Layout (class NHWC): channels-last everywhere; ONNX Conv is NCHW, so the standard graph has 2 transposes around each of the 18 depthwise convs.
+ChannelLastOps (github.com/tuan2k33/ChannelLastOps, pip-installed in the venv) then rewrites them into NHWC plugins: no transposes, about 25% faster; the file on the
+Hub is that rewrite (built with ChannelLastOps, see model.compile_engine), check.npz keeps onnxruntime outputs of the standard graph.
 Calibration: per-tensor activation amax = 99.99th percentile of |x| over 256 COCO val2017 images (data/coco/val2017), weights per output channel."""
 import json, os, sys
 from pathlib import Path
@@ -212,8 +213,26 @@ def save(which):
         m.metadata_props.add(key=k, value=v if isinstance(v, str) else json.dumps(v))
     onnx.checker.check_model(m)
     path = OUT / f"{NAMES[which]}.onnx"
+    if which == "convnext":
+        m = channels_last(m, OUT / f"{NAMES[which]}.check.npz")
     onnx.save(m, path)
     print(path, f"{path.stat().st_size / 2**20:.1f} MB", meta)
+
+
+def channels_last(m, check):
+    """Standard-op graph -> ChannelLastOps rewrite (depthwise convs as NHWC plugins, no transposes, the channels-last region on [N*H*W, C]).
+    onnxruntime cannot run the result, so `check` keeps 8 COCO images and the int8 embeddings onnxruntime gives on the standard graph;
+    model.build_engine compares the engine with them."""
+    import onnxruntime as ort
+    from PIL import Image
+    from channellast import rewrite
+    files = sorted(Path("data/coco/val2017").glob("*.jpg"))[NCAL:NCAL + 8]  # not calibration images
+    u8 = np.stack([np.asarray(Image.open(f).convert("RGB").resize((160, 160), Image.BILINEAR)) for f in files])
+    ref = ort.InferenceSession(m.SerializeToString(), providers=["CPUExecutionProvider"]).run(None, {"image": u8})[0]
+    np.savez(check, image=u8, feat_q=ref)
+    m2, st = rewrite(m, flat=True)
+    assert st["transposes after"] == 0 and st["plugin nodes"] == 18, st
+    return m2
 
 
 CARD = """# {name}
@@ -224,7 +243,7 @@ INT8 Q/DQ ONNX backbone for [ModelTemplate Classifier](https://github.com/tuan2k
 - Output `feat_q`: int8 [N, {dim}]; the embedding is `feat_q * feat_scale` (`feat_scale` = {feat_scale:.6g}, also in the ONNX metadata).
 - Source: {source}
 {notes}
-Build: `trtexec --onnx={name}.onnx --minShapes=image:1x8x8x3 --optShapes=image:64x64x64x3 --maxShapes=image:64x512x512x3 --saveEngine=model.engine` (TensorRT 11, strongly typed).
+Build: {build}
 
 ## License
 {license_text}
@@ -237,8 +256,17 @@ NOTES = {
                 "activations, 99.99th percentile on 256 COCO val2017 images); depthwise convs, LayerNorm, GELU and the residual stream stay FP16.\n"
                 "- INT8 dequant scales kept out of the FP16 subnormal range (weight scale x 2^n, the 2^-n folded into the next op): exact, and without it "
                 "TensorRT's INT8 GEMMs lose about 1 point on CIFAR-100 / Tiny ImageNet.\n"
-                "- Layout: channels-last throughout (stem/downsample convs as strided slices + MatMul, same weights); the only transposes are around the "
-                "18 depthwise convs.\n",
+                "- Layout: channels-last throughout with no transposes ([ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) rewrite): stem/downsample "
+                "convs as strided slices + MatMul, the 18 depthwise convs as `nhwc::dwconv` TensorRT AOT plugins (CUDA kernel compiled by NVRTC at build "
+                "time and stored in the engine), the blocks on [N*H*W, C] tensors. about 25% faster than the standard-op graph with 36 transposes; "
+                "`check.npz` holds 8 images and the int8 embeddings of that standard graph (onnxruntime) to check a built engine against.\n",
+}
+BUILD = {
+    "resnet50": "`trtexec --onnx={name}.onnx --minShapes=image:1x8x8x3 --optShapes=image:64x64x64x3 --maxShapes=image:64x512x512x3 --saveEngine=model.engine` (TensorRT 11, strongly typed).",
+    "convnext": "with [ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) (`pip install git+https://github.com/tuan2k33/ChannelLastOps`, needs `tensorrt` and `cuda-core`): `python -c \"from channellast.engine import build; "
+                "build('{name}.onnx', 'model.engine', {{'image': ((1, 8, 8, 3), (64, 64, 64, 3), (64, 512, 512, 3))}})\"` (TensorRT 11.5, strongly typed). "
+                "The engine itself runs on plain TensorRT (trtexec, DeepStream), no plugin library. trtexec cannot build this ONNX (the plugins are "
+                "registered from Python).",
 }
 
 
@@ -258,7 +286,9 @@ def push(which):
         files, license_, license_text = {"LICENSE": lic}, "apache-2.0", "Apache-2.0 (see [LICENSE](LICENSE)), as the source model in the ONNX Model Zoo."
     card = OUT / f"{NAMES[which]}.README.md"
     card.write_text(CARD.format(name=NAMES[which], dim=dim, feat_scale=float(meta["feat_scale"]), source=meta["source"], notes=NOTES[which],
-                                license=license_, license_text=license_text))
+                                build=BUILD[which].format(name=NAMES[which]), license=license_, license_text=license_text))
+    if which == "convnext":
+        files["check.npz"] = OUT / f"{NAMES[which]}.check.npz"
     for dst, src in {f"{NAMES[which]}.onnx": path, "README.md": card, **files}.items():
         api.upload_file(path_or_fileobj=str(src), path_in_repo=f"{NAMES[which]}/{dst}", repo_id=HUB)
     print(f"https://huggingface.co/{HUB}/tree/main/{NAMES[which]}")
