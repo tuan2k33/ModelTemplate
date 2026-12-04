@@ -1,6 +1,5 @@
 """Face embedding engines for TensorRT, plus an engine runner. Input: uint8 NHWC aligned face (112x112 RGB). Output: float [N,512] embedding (not normalized).
-auraface (default, Apache-2.0): fal/AuraFace-v1 ResNet100 FP32, quantized here to INT8 Q/DQ (onnxruntime static quantization, calibrated on CALFW faces).
-arcface (non-commercial weights): ONNX Model Zoo ArcFace ResNet100 INT8 (QLinear) converted to QDQ."""
+Model: fal/AuraFace-v1 ResNet100 FP32 (Apache-2.0), built FP16, or quantized here to INT8 Q/DQ (onnxruntime static quantization, calibrated on CALFW faces)."""
 import subprocess
 from pathlib import Path
 
@@ -12,8 +11,6 @@ from cuda.bindings import runtime as cudart
 from onnx import TensorProto as T, helper as h, numpy_helper as nh
 
 CACHE = Path("cache")
-ZOO = CACHE / "arcfaceresnet100-11-int8.onnx"
-ZOO_URL = "https://huggingface.co/onnxmodelzoo/arcfaceresnet100-11-int8/resolve/main/arcfaceresnet100-11-int8.onnx"
 AURA = CACHE / "auraface.onnx"
 AURA_URL = "https://huggingface.co/fal/AuraFace-v1/resolve/main/glintr100.onnx"
 MAXHW = 512
@@ -21,7 +18,7 @@ BATCH = 64
 SIDE = 112
 
 
-def front_end(out="_mulscalar0", std=128.0):
+def front_end(out="data", std=127.5):
     """uint8 NHWC `image` of any size -> float NCHW `out` (112x112, (x-127.5)/std), inside the engine."""
     i64 = lambda n, v: nh.from_array(np.array(v, np.int64), n)
     f32 = lambda n, v: nh.from_array(np.array(v, np.float32), n)
@@ -32,83 +29,6 @@ def front_end(out="_mulscalar0", std=128.0):
              h.make_node("Resize", ["pre_f", "", "", "pre_sizes"], ["pre_r"], mode="linear", coordinate_transformation_mode="half_pixel"),
              h.make_node("Sub", ["pre_r", "pre_sub"], ["pre_c"]), h.make_node("Mul", ["pre_c", "pre_mul"], [out])]
     return nodes, inits
-
-
-def qdq_model():
-    """QLinear (uint8 acts) -> QDQ (int8, zero-point 0). Activation scale s -> 2s for zp 0 (post-ReLU) or max(zp, 255-zp)*s/127 otherwise.
-    Float ops between the quantized ones (PRelu, BatchNorm) are kept as they are."""
-    if not ZOO.exists():
-        ZOO.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["curl", "-fsSL", "-C", "-", "-o", str(ZOO), ZOO_URL], check=True)
-    z = onnx.load(ZOO)
-    init = {i.name: i for i in z.graph.initializer}
-    val = {k: nh.to_array(v) for k, v in init.items()}
-    nodes, inits, par, dqd, alias = [], [], {}, set(), {}
-    skip = {"scalar_op2", "scalar_op3"}
-
-    def reg(t, s, zp):
-        s, zp = float(s), int(zp)
-        par[t] = (s, zp)
-        inits.extend([nh.from_array(np.array(2 * s if zp == 0 else max(zp, 255 - zp) * s / 127, np.float32), t + "_s"),
-                      nh.from_array(np.array(0, np.int8), t + "_z")])
-
-    def q(f, t, relu=False):
-        if relu:
-            nodes.append(h.make_node("Relu", [f], [f + "_r"])); f += "_r"
-        nodes.append(h.make_node("QuantizeLinear", [f, t + "_s", t + "_z"], [t + "_q"]))
-
-    def dq(t, s=None, zp=None):
-        if t in init:  # constant operand: fold to float
-            assert t not in par
-            return t + "_c"
-        assert s is None or par[t] == (float(val[s]), int(val[zp])), t
-        if t not in dqd:
-            dqd.add(t)
-            nodes.append(h.make_node("DequantizeLinear", [t + "_q", t + "_s", t + "_z"], [t + "_dq"]))
-        return t + "_dq"
-
-    def const(t, s, zp):
-        inits.append(nh.from_array(((val[t].astype(np.float32) - float(val[zp])) * float(val[s])).astype(np.float32), t + "_c"))
-
-    for n in z.graph.node:
-        o, i, op = n.output[0], list(n.input), n.op_type
-        if op in ("Sub", "Mul") and set(i) & skip:
-            continue  # replaced by front_end
-        if op == "QuantizeLinear":
-            reg(o, val[i[1]], val[i[2]]); q(alias.get(i[0], i[0]), o)
-        elif op == "DequantizeLinear":
-            alias[o] = dq(i[0], i[1], i[2])
-        elif op == "QLinearConv":
-            x = dq(i[0], i[1], i[2])
-            inits.extend([init[i[3]], init[i[4]], init[i[5]]])
-            nodes.append(h.make_node("DequantizeLinear", [i[3], i[4], i[5]], [o + "_w"], axis=0))
-            ins = [x, o + "_w"]
-            if len(i) > 8:
-                inits.append(nh.from_array((val[i[8]] * par[i[0]][0] * val[i[4]]).astype(np.float32), o + "_b"))
-                ins.append(o + "_b")
-            nodes.append(h.make_node("Conv", ins, [o + "_f"], **{a.name: h.get_attribute_value(a) for a in n.attribute}))
-            reg(o, val[i[6]], val[i[7]]); q(o + "_f", o, int(val[i[7]]) == 0)
-        elif op == "QLinearAdd":
-            ins = []
-            for a, s, zp in ((i[0], i[1], i[2]), (i[3], i[4], i[5])):
-                if a in init:
-                    const(a, s, zp)
-                ins.append(dq(a, s, zp))
-            nodes.append(h.make_node("Add", ins, [o + "_f"]))
-            reg(o, val[i[6]], val[i[7]]); q(o + "_f", o, int(val[i[7]]) == 0)
-        elif op == "QLinearMatMul":
-            inits.extend([init[i[3]], init[i[4]], init[i[5]]])
-            nodes.append(h.make_node("DequantizeLinear", [i[3], i[4], i[5]], [o + "_w"]))
-            nodes.append(h.make_node("MatMul", [dq(i[0], i[1], i[2]), o + "_w"], [o + "_f"]))
-            reg(o, val[i[6]], val[i[7]]); q(o + "_f", o, int(val[i[7]]) == 0)
-        else:  # float op: PRelu, BatchNormalization, Flatten
-            inits.extend(init[x] for x in i if x in init)
-            nodes.append(h.make_node(op, [alias.get(x, x) for x in i], list(n.output), **{a.name: h.get_attribute_value(a) for a in n.attribute}))
-    pre_nodes, pre_inits = front_end()
-    inits.extend(pre_inits)
-    g = h.make_graph(pre_nodes + nodes, "qdq", [h.make_tensor_value_info("image", T.UINT8, ["N", "H", "W", 3])],
-                     [h.make_tensor_value_info("fc1", T.FLOAT, [None, 512])], list({i.name: i for i in inits}.values()))
-    return h.make_model(g, opset_imports=[h.make_opsetid("", 13)], ir_version=8)
 
 
 def fetch(path, url):
@@ -143,7 +63,7 @@ def aura_model(calib=None, method="minmax"):
                         extra_options={"ActivationSymmetric": True, "WeightSymmetric": True, "QuantizeBias": False, "CalibMaxIntermediateOutputs": 3})  # 7 GB RAM: reduce every 3 batches (ORT raises "No data" when the batch count is a multiple of it); float biases: TensorRT takes no int32 DequantizeLinear
         from onnxconverter_common import float16
         m = float16.convert_float_to_float16(onnx.load(dst), keep_io_types=True)  # the float ops between Q/DQ (PReLU, BatchNorm, Add) in FP16
-    nodes, inits = front_end("data", 127.5)
+    nodes, inits = front_end()
     g = m.graph
     del g.input[:]
     g.input.append(h.make_tensor_value_info("image", T.UINT8, ["N", "H", "W", 3]))

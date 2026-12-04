@@ -5,7 +5,7 @@ Templates for turning pretrained and pre-quantized vision models into **single T
 | Folder | What | Engine |
 |---|---|---|
 | [Classifier](Classifier/README.md) | Image classifier: frozen INT8 backbone (ResNet50 or DINOv3 ConvNeXt-Tiny) + small int8 MLP head trained in under a minute | INT8 |
-| [FaceID](FaceID/README.md) | AuraFace ResNet100 face verification (Apache-2.0), LFW / CFP-FP / AgeDB-30; INT8 option; the non-commercial ArcFace Zoo INT8 kept for comparison | FP16 |
+| [FaceID](FaceID/README.md) | AuraFace ResNet100 face verification (Apache-2.0), LFW / CFP-FP / AgeDB-30; INT8 option | FP16 |
 | [Motion](Motion/README.md) | Background model for fixed cameras as a stateful engine, several cameras per call | FP32 state |
 | [OCR](OCR/README.md) | Work in progress: moving to PaddleOCR PP-OCRv6 (Apache-2.0, FP16 engines), page deskew, and [dewarp](OCR/dewarp/README.md) (phone photo of a curved page to a flat A4, CPU) | FP16 |
 | [peoplenet](peoplenet/README.md) | NVIDIA PeopleNet detector: NGC calibration cache turned into explicit Q/DQ for TensorRT 11 | INT8 |
@@ -31,12 +31,11 @@ Every model must allow **commercial use**; a model that does not gets replaced. 
 | (dfine-tasks) | D-FINE n-x, COCO-only checkpoints | Apache-2.0 (COCO data) | yes, moved to its own repo |
 | OCR | PaddleOCR PP-OCRv6 tiny / small / medium | Apache-2.0 | yes (in progress) |
 | FaceID | AuraFace-v1 (default) | Apache-2.0 | yes |
-| FaceID | ArcFace ResNet100 (ONNX Model Zoo, `--net arcface`) | files Apache-2.0, weights from InsightFace (MS1M-trained) | **no**: non-commercial research only; kept for comparison |
 | peoplenet | PeopleNet | NVIDIA Open Model License | yes (NGC: "ready for commercial use") |
 
 ## Licenses
 
-The code is licensed under the [Apache License 2.0](LICENSE) (it was AGPL-3.0 until 2026-12-05, while Detector and OCR were built on Ultralytics YOLO26). The models keep their own licenses: D-FINE and PP-OCRv6 are Apache-2.0, DINOv3 under the DINOv3 License, PeopleNet under the NVIDIA Open Model License, ResNet50 under Apache-2.0; FaceID's default AuraFace is Apache-2.0, its optional ArcFace weights come from InsightFace and are for non-commercial research only (see Plan). See the model cards on Hugging Face.
+The code is licensed under the [Apache License 2.0](LICENSE) (it was AGPL-3.0 until 2026-12-05, while Detector and OCR were built on Ultralytics YOLO26). The models keep their own licenses: D-FINE and PP-OCRv6 are Apache-2.0, DINOv3 under the DINOv3 License, PeopleNet under the NVIDIA Open Model License, ResNet50 under Apache-2.0; FaceID's AuraFace is Apache-2.0. See the model cards on Hugging Face.
 
 ## AI Disclosure
 

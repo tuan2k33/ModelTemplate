@@ -65,7 +65,7 @@ Tier: **lite** = INT8 (at most FP16), fast; **exact** = large backbone, FP16, ~1
 | SFace (MobileFaceNet) | Apache-2.0 | paper: CASIA-WebFace, VGGFace2, MS-Celeb-1M | ⚠️ | opencv_zoo `face_recognition_sface` | — |
 | Facial expression (MobileFaceNet) | Apache-2.0 | evaluated on RAF-DB (non-commercial); training set not stated | ⚠️ | opencv_zoo `facial_expression_recognition` | — |
 | eDifFIQA (face image quality) | CC-BY-4.0 | not checked | 🟡 | opencv_zoo `face_image_quality_assessment_ediffiqa` | — |
-| ArcFace ResNet100 (ONNX Model Zoo) | files Apache-2.0, weights from InsightFace: non-commercial research only | MS1M | ❌ | | **in repo** as `--net arcface`, comparison only |
+| ArcFace ResNet100 (ONNX Model Zoo) | files Apache-2.0, weights from InsightFace: non-commercial research only | MS1M | ❌ | | removed from the repo on 2026-12-05 |
 | InsightFace packs (buffalo_*, SCRFD, glintr100), EdgeFace (CC BY-NC-SA), ElasticFace, GhostFaceNets, AdaFace | non-commercial or trained on non-commercial sets | | ❌ | | — |
 | NVIDIA TAO FaceDetect / FPENet | NVIDIA Model EULA, only inside TAO / DeepStream / TensorRT | NVIDIA + Multi-PIE | unclear | NGC | — |
 
