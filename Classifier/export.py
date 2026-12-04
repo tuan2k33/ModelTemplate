@@ -1,11 +1,12 @@
-"""Backbones as ready-to-run INT8 Q/DQ ONNX (uint8 NHWC `image` [N,H,W,3] in, any size; int8 `feat_q` [N,D] out, feat = feat_q * metadata feat_scale),
+"""Backbones as ready-to-run ONNX (uint8 NHWC `image` [N,H,W,3] in, any size; int8 `feat_q` [N,D] out, feat = feat_q * metadata feat_scale),
 built once from the upstream weights and pushed to the Hugging Face Hub, so training a head only needs the file:
     python export.py resnet50            # ONNX Model Zoo resnet50-v1-12-int8 (QLinear) -> weight/backbone/resnet50-qdq-int8.onnx, D=2048
     python export.py convnext            # facebook/dinov3-convnext-tiny-pretrain-lvd1689m -> weight/backbone/dinov3-convnext-tiny-qdq-int8.onnx, D=768
     python export.py push [resnet50|convnext]   # into the HF repo model.HUB (needs a write HF_TOKEN), folder <file stem>/, with the license and a model card
 ConvNeXt: Q/DQ only where int8 math runs, the activation input and the weight of the stem/downsample MatMuls and the pointwise Linears (40 of 58).
-Depthwise convs stay FP16 (the most sensitive layers, and int8 depthwise was slower on TensorRT: layout changes around it); LayerNorm, GELU and the
-residual stream stay FP16 with no Q/DQ around them (TensorRT fuses GELU into the first pointwise GEMM and the following Q into LayerNorm).
+Depthwise convs, LayerNorm, GELU and the residual stream stay FP16. Mixed INT8 beat the FP16 graph on both counts (2026-12-04, both channels-last,
+batch 64: 33.6 vs 42.6 ms; CIFAR-100 head, 3 seeds: 82.0 vs 81.4%), so it is the shipped one; `convnext(int8=False)` builds the FP16 graph
+(only the embedding quantized), not shipped.
 Layout (class NHWC): channels-last everywhere; ONNX Conv is NCHW, so the standard graph has 2 transposes around each of the 18 depthwise convs.
 ChannelLastOps (github.com/tuan2k33/ChannelLastOps, pip-installed in the venv) then rewrites them into NHWC plugins: no transposes, about 25% faster; the file on the
 Hub is that rewrite (built with ChannelLastOps, see model.compile_engine), check.npz keeps onnxruntime outputs of the standard graph.
@@ -136,7 +137,7 @@ def unsubnormal(g, target=2.0 ** -12):
     del g.node[:]; g.node.extend(out)
 
 
-def convnext(calib=None, desc=None):
+def convnext(calib=None, desc=None, int8=True):
     """calib: list of uint8 NHWC tensors (any side, the graph resizes; moved to the GPU per batch) to calibrate on; default the first NCAL COCO val2017 images."""
     from PIL import Image
     from transformers import AutoModel
@@ -181,7 +182,7 @@ def convnext(calib=None, desc=None):
             ref = mod.weight.detach().float().cpu().numpy()
             ref = ref.T if node.op_type == "MatMul" else ref  # Linear exports as MatMul with the weight [in, out]
             assert w.shape == ref.shape and np.abs(w - ref).max() < 1e-2, k
-            if not (node.op_type == "Conv" and mod.groups > 1):  # depthwise convs stay FP16
+            if int8 and not (node.op_type == "Conv" and mod.groups > 1):  # depthwise convs stay FP16
                 ax = 1 if node.op_type == "MatMul" else 0  # output channel
                 ws = np.maximum(np.abs(w).max(axis=tuple(i for i in range(w.ndim) if i != ax)), 1e-8) / 127
                 shp = [-1 if i == ax else 1 for i in range(w.ndim)]
@@ -202,9 +203,11 @@ def convnext(calib=None, desc=None):
     used = {i for n in g.node for i in n.input}
     keep = [i for i in g.initializer if i.name in used]
     del g.initializer[:]; g.initializer.extend(keep)
-    unsubnormal(g)
+    if int8:
+        unsubnormal(g)
     return m, dict(feat_scale=fs, source=f"https://huggingface.co/{CONVNEXT}", license="DINOv3 License (LICENSE.md)",
-                   calibration=f"{desc or f'COCO val2017, first {NCAL} images'}; activation amax = {PCT}th percentile of |x|")
+                   calibration=f"{desc or f'COCO val2017, first {NCAL} images'}; " + (f"activation amax = {PCT}th percentile of |x|" if int8 else
+                                   f"FP16 network, embedding scale = {PCT}th percentile of |feat|"))
 
 
 def save(which):
@@ -226,7 +229,7 @@ def channels_last(m, check):
     import onnxruntime as ort
     from PIL import Image
     from channellast import rewrite
-    files = sorted(Path("data/coco/val2017").glob("*.jpg"))[NCAL:NCAL + 8]  # not calibration images
+    files = sorted(Path("data/coco/val2017").glob("*.jpg"))[-8:]  # an engine-vs-graph check, not an accuracy test: calibration images are fine
     u8 = np.stack([np.asarray(Image.open(f).convert("RGB").resize((160, 160), Image.BILINEAR)) for f in files])
     ref = ort.InferenceSession(m.SerializeToString(), providers=["CPUExecutionProvider"]).run(None, {"image": u8})[0]
     np.savez(check, image=u8, feat_q=ref)
@@ -237,7 +240,7 @@ def channels_last(m, check):
 
 CARD = """# {name}
 
-INT8 Q/DQ ONNX backbone for [ModelTemplate Classifier](https://github.com/tuan2k33/ModelTemplate): a frozen feature extractor that TensorRT builds into one INT8 engine.
+{kind} ONNX backbone for [ModelTemplate Classifier](https://github.com/tuan2k33/ModelTemplate): a frozen feature extractor that TensorRT builds into one engine.
 
 - Input `image`: uint8 [N, H, W, 3] RGB, any size; resize to 224x224 (bilinear) and ImageNet normalization run inside the graph.
 - Output `feat_q`: int8 [N, {dim}]; the embedding is `feat_q * feat_scale` (`feat_scale` = {feat_scale:.6g}, also in the ONNX metadata).
@@ -253,14 +256,16 @@ NOTES = {
                 "Every activation stays int8 (convs, residual adds, pools); `feat_q` is the global-average-pool tensor (>= 0).\n",
     "convnext": "- DINOv3 ConvNeXt-Tiny distilled from DINOv3 ViT-7B; `feat_q` is the pooled, LayerNorm-ed embedding (the HF `pooler_output`).\n"
                 "- Quantization: int8 activation and weight on the stem/downsample convs and the 36 pointwise Linears (per-channel weights, per-tensor "
-                "activations, 99.99th percentile on 256 COCO val2017 images); depthwise convs, LayerNorm, GELU and the residual stream stay FP16.\n"
+                "activations, 99.99th percentile on 256 COCO val2017 images); depthwise convs, LayerNorm, GELU and the residual stream stay FP16. "
+                "On a CIFAR-100 head it scores slightly above the FP16 network (82.0 vs 81.4%, 3 seeds) and runs 33.6 vs 42.6 ms at batch 64.\n"
                 "- INT8 dequant scales kept out of the FP16 subnormal range (weight scale x 2^n, the 2^-n folded into the next op): exact, and without it "
                 "TensorRT's INT8 GEMMs lose about 1 point on CIFAR-100 / Tiny ImageNet.\n"
                 "- Layout: channels-last throughout with no transposes ([ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) rewrite): stem/downsample "
                 "convs as strided slices + MatMul, the 18 depthwise convs as `nhwc::dwconv` TensorRT AOT plugins (CUDA kernel compiled by NVRTC at build "
-                "time and stored in the engine), the blocks on [N*H*W, C] tensors. about 25% faster than the standard-op graph with 36 transposes; "
+                "time and stored in the engine), the blocks on [N*H*W, C] tensors: 33.6 vs 47.9 ms at batch 64 for the standard-op graph with 36 transposes (RTX 3050 Ti Laptop, TensorRT 11.5); "
                 "`check.npz` holds 8 images and the int8 embeddings of that standard graph (onnxruntime) to check a built engine against.\n",
 }
+KIND = {"resnet50": "INT8 Q/DQ", "convnext": "Mixed INT8 Q/DQ"}
 BUILD = {
     "resnet50": "`trtexec --onnx={name}.onnx --minShapes=image:1x8x8x3 --optShapes=image:64x64x64x3 --maxShapes=image:64x512x512x3 --saveEngine=model.engine` (TensorRT 11, strongly typed).",
     "convnext": "with [ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) (`pip install git+https://github.com/tuan2k33/ChannelLastOps`, needs `tensorrt` and `cuda-core`): `python -c \"from channellast.engine import build; "
@@ -285,7 +290,7 @@ def push(which):
         lic = fetch("https://www.apache.org/licenses/LICENSE-2.0.txt", OUT / "LICENSE-apache-2.0.txt")
         files, license_, license_text = {"LICENSE": lic}, "apache-2.0", "Apache-2.0 (see [LICENSE](LICENSE)), as the source model in the ONNX Model Zoo."
     card = OUT / f"{NAMES[which]}.README.md"
-    card.write_text(CARD.format(name=NAMES[which], dim=dim, feat_scale=float(meta["feat_scale"]), source=meta["source"], notes=NOTES[which],
+    card.write_text(CARD.format(kind=KIND[which], name=NAMES[which], dim=dim, feat_scale=float(meta["feat_scale"]), source=meta["source"], notes=NOTES[which],
                                 build=BUILD[which].format(name=NAMES[which]), license=license_, license_text=license_text))
     if which == "convnext":
         files["check.npz"] = OUT / f"{NAMES[which]}.check.npz"
