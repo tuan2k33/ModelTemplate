@@ -43,7 +43,7 @@ Every model must allow **commercial use**; a model that does not gets replaced. 
 
 ## Licenses
 
-The code is licensed under the [GNU AGPL-3.0](LICENSE) (chosen when Detector and OCR were built on Ultralytics YOLO26, removed on 2026-12-01). The models keep their own licenses: D-FINE and PP-OCRv6 are Apache-2.0, DINOv3 under the DINOv3 License, PeopleNet under the NVIDIA Open Model License, ResNet50 under Apache-2.0; FaceID's default AuraFace is Apache-2.0, its optional ArcFace weights come from InsightFace and are for non-commercial research only (see Plan). See the model cards on Hugging Face.
+The code is licensed under the [Apache License 2.0](LICENSE) (it was AGPL-3.0 until 2026-12-05, while Detector and OCR were built on Ultralytics YOLO26). The models keep their own licenses: D-FINE and PP-OCRv6 are Apache-2.0, DINOv3 under the DINOv3 License, PeopleNet under the NVIDIA Open Model License, ResNet50 under Apache-2.0; FaceID's default AuraFace is Apache-2.0, its optional ArcFace weights come from InsightFace and are for non-commercial research only (see Plan). See the model cards on Hugging Face.
 
 ## AI Disclosure
 
