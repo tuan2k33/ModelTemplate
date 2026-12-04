@@ -32,7 +32,6 @@ Every model must allow **commercial use**; a model that does not gets replaced. 
 | OCR | PaddleOCR PP-OCRv6 tiny / small / medium | Apache-2.0 | yes (in progress) |
 | FaceID | AuraFace-v1 (default) | Apache-2.0 | yes |
 | FaceID | ArcFace ResNet100 (ONNX Model Zoo, `--net arcface`) | files Apache-2.0, weights from InsightFace (MS1M-trained) | **no**: non-commercial research only; kept for comparison |
-| OCR | text-line detector fine-tuned on SROIE | dataset license unclear | to check: retrain on a dataset with clear terms before commercial use |
 | peoplenet | PeopleNet | NVIDIA Open Model License | yes (NGC: "ready for commercial use") |
 
 ## Licenses

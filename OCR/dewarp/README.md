@@ -11,14 +11,13 @@ Later stages (not built): illumination normalization (divide by a large-blur bac
 
 ## Usage
 
-Run from `OCR/dewarp/`. Needs `opencv-python`, `numpy`; the benchmark also `h5py`, the keypoint model `ultralytics`.
+Run from `OCR/dewarp/`. Needs `opencv-python`, `numpy`; the benchmark also `h5py`.
 
 ```bash
 python boundary.py photo.jpg mask.png [--warp] [--debug]   # paper mask + overlay; --warp: straight A4 warp from the 4 corners
 python dewarp.py photo.jpg flat.jpg                          # curved edges -> A4
 python scan_stream.py [--source 0|clip.mp4] [--warp]         # live: capture when the quad is stable and sharp
 python bench_uvdoc.py                                        # UVDoc benchmark, see Results
-python paper_kpt.py --layout edge|7x5 [--epochs 30 | --resume]   # optional keypoint model, paused
 ```
 
 ## Boundary (`boundary.py`)
@@ -53,13 +52,10 @@ Speed (1536x2048 / 1080x1920 photos): `_search_side` is vectorized with numpy br
 
 With `detect_boundary` the full pipeline is far worse (homography 142 px, Coons 187 px): mask IoU against `seg` median 0.91, 22/50 above 0.95, 14/50 below 0.8, nearly all failures in `coarse_quad` (locks on the text block or merges a bright background). But 49/50 benchmark pages touch the image border (<1%), unlike real photos with background around the page, so the benchmark is unfair to it.
 
-Keypoint model (`paper_kpt.py`, YOLO26n-pose fine-tuned on UVDoc_final: 20k synthetic 488x712 photos, `data/uvdoc/UVDoc_final`, only `img`, `grid2d`, `metadata_*` extracted): 16 points, point 0 = the corner nearest the image top-left, side 0 = a short side, clockwise (labels follow geometry, not text direction; UVDoc mirrors 3/4 of its geometries, handled in `canon`). After 2 epochs: keypoint error 27 px on the 1041x1330 benchmark photos, dewarp 47 px. Paused at epoch 4/30 (`weight/kpt-edge/weights/last.pt`, ~7 min/epoch on an RTX 3050 Ti; `--resume` continues). It only saw pages filling the frame.
-
 ## Plan
 
 1. Run `detect_boundary` + `dewarp_to_a4` on real photos (`data/photos/`, not in git); judge by eye and by how straight the text lines come out (no flat original).
 2. If good enough, keep the image-processing boundary.
 3. If the coarse stage fails: replace `coarse_quad` with a coarse page mask from DINOv3 (ViT-S/16 at ~320 px -> 20x20 patches, linear probe trained in minutes on UVDoc `seg`), keep `refine_quad` / `detect_boundary` for the precise edge and Coons for the warp. CPU time not measured (~50-100 ms expected).
-4. Only then the keypoint model again; the 7x5 grid layout is ready in `paper_kpt.py`. Untried: Ultralytics `yolo26n-depth` to recover the page surface.
 
-Limits: the output is always A4 (A3/A5 have the same ratio; Letter or receipts get stretched). WSL has ~8 GB RAM: a second torch process during training got the trainer killed by earlyoom. Ultralytics on Python 3.14 needs `multiprocessing.set_start_method("fork")` for dataloader workers (`paper_kpt.py` sets it).
+Limits: the output is always A4 (A3/A5 have the same ratio; Letter or receipts get stretched).
