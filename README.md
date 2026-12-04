@@ -18,12 +18,6 @@ The INT8 Q/DQ ONNX models are in [tuannw/ModelTemplate](https://huggingface.co/t
 
 `Classifier/export.py convnext` now rewrites the ConvNeXt-Tiny backbone channels-last with [ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) (Apache-2.0, same author): its 18 depthwise convs run as NHWC TensorRT plugins, so the graph has no transposes (about 25-40% faster). Building the rewritten engine needs that package (`pip install git+https://github.com/tuan2k33/ChannelLastOps`; `trtexec --onnx` cannot build it); the built engine runs on plain TensorRT.
 
-## Setup
-
-Needs an NVIDIA GPU, CUDA 13, Python 3.14, PyTorch with CUDA, TensorRT 11 (Python package and `trtexec` on `PATH`), `onnx`, `onnxruntime`, `cuda-python`, `torchvision`, `opencv-python`, `huggingface_hub`, `cuda-core` and [ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) (Classifier ConvNeXt backbone), and per project `h5py` (OCR/dewarp benchmark), `onnxconverter_common` (FaceID INT8). Datasets and Model Zoo weights are downloaded on first use with `curl`. The Hugging Face repo is public, no token needed to download. Every script runs from inside its own folder and writes to its `data/`, `cache/` and `weight/` (git-ignored).
-
-Measurements in the READMEs come from an RTX 3050 Ti Laptop (4 GB) with TensorRT 11.4 or 11.5 (stated where it matters). Engines are tied to the GPU and TensorRT version that built them.
-
 ## Plan
 
 Candidate models per task, with the license of their weights and their training data: [MODELZOO.md](MODELZOO.md).
