@@ -137,7 +137,7 @@ def unsubnormal(g, target=2.0 ** -12):
     del g.node[:]; g.node.extend(out)
 
 
-def convnext(calib=None, desc=None, int8=True):
+def convnext(calib=None, desc=None, int8=True, act_pct=PCT, clip=False, pow2=False):
     """calib: list of uint8 NHWC tensors (any side, the graph resizes; moved to the GPU per batch) to calibrate on; default the first NCAL COCO val2017 images."""
     from PIL import Image
     from transformers import AutoModel
@@ -162,8 +162,10 @@ def convnext(calib=None, desc=None, int8=True):
                 feats.append(net(t[i:i + 32].cuda()).float().abs().flatten().cpu())
     for k in hooks:
         k.remove()
-    pct = lambda xs: torch.quantile(torch.cat(xs)[:2**24], PCT / 100).item()
-    amax = {k: pct(v) for k, v in samples.items()}
+    pct = lambda xs, p=PCT: torch.quantile(torch.cat(xs)[:2**24], p / 100).item()
+    amax = {k: pct(v, act_pct) for k, v in samples.items()}
+    if pow2:  # activation scale = nearest power of two (amax x 0.71-1.41)
+        amax = {k: 127 * 2.0 ** round(np.log2(v / 127)) for k, v in amax.items()}
     OUT.mkdir(parents=True, exist_ok=True)
     tmp = OUT / "convnext-fp16.onnx"
     torch.onnx.export(net, (imgs[:2],), tmp, input_names=["image"], output_names=["feat"], dynamo=True, external_data=False,
@@ -182,6 +184,11 @@ def convnext(calib=None, desc=None, int8=True):
             ref = mod.weight.detach().float().cpu().numpy()
             ref = ref.T if node.op_type == "MatMul" else ref  # Linear exports as MatMul with the weight [in, out]
             assert w.shape == ref.shape and np.abs(w - ref).max() < 1e-2, k
+            if clip and not int8 and not (node.op_type == "Conv" and mod.groups > 1):  # FP16, inputs clipped where int8 would saturate
+                a = amax[id(mod)]
+                g.initializer.extend([f16(k + "_lo", -a), f16(k + "_hi", a)])
+                out.append(h.make_node("Clip", [node.input[0], k + "_lo", k + "_hi"], [k + "_x"]))
+                node.input[0] = k + "_x"
             if int8 and not (node.op_type == "Conv" and mod.groups > 1):  # depthwise convs stay FP16
                 ax = 1 if node.op_type == "MatMul" else 0  # output channel
                 ws = np.maximum(np.abs(w).max(axis=tuple(i for i in range(w.ndim) if i != ax)), 1e-8) / 127
@@ -206,7 +213,7 @@ def convnext(calib=None, desc=None, int8=True):
     if int8:
         unsubnormal(g)
     return m, dict(feat_scale=fs, source=f"https://huggingface.co/{CONVNEXT}", license="DINOv3 License (LICENSE.md)",
-                   calibration=f"{desc or f'COCO val2017, first {NCAL} images'}; " + (f"activation amax = {PCT}th percentile of |x|" if int8 else
+                   calibration=f"{desc or f'COCO val2017, first {NCAL} images'}; " + (f"activation amax = {act_pct}th percentile of |x|" if int8 else
                                    f"FP16 network, embedding scale = {PCT}th percentile of |feat|"))
 
 

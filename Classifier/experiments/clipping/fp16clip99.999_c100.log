@@ -1,0 +1,201 @@
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /mnt/c/Dev/projects/ModelTemplate/.venv, got /mnt/c/Dev/projects/ModelTemplate/Classifier/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /mnt/c/Dev/projects/ModelTemplate/.venv, got /mnt/c/Dev/projects/ModelTemplate/Classifier/../.venv
+Could not reach the Hub ([Errno -3] Temporary failure in name resolution). Using cached commit hash for 'facebook/dinov3-convnext-tiny-pretrain-lvd1689m'.
+Loading weights:   0%|          | 0/180 [00:00<?, ?it/s]Loading weights:  62%|██████▏   | 111/180 [00:00<00:00, 1106.56it/s]Loading weights: 100%|██████████| 180/180 [00:00<00:00, 1578.70it/s]
+/mnt/c/Dev/projects/ModelTemplate/Classifier/export.py:148: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/utils/tensor_numpy.cpp:208.)
+  imgs = torch.stack([torch.as_tensor(np.asarray(Image.open(f).convert("RGB").resize((224, 224), Image.BILINEAR))) for f in files]).cuda()
+[12/04/2026-22:12:16] [TRT] [W] Functionality provided through tensorrt.plugin module is experimental.
+[torch.onnx] Obtain model graph for `NHWC([...]` with `torch.export.export(..., strict=False)`...
+[torch.onnx] Obtain model graph for `NHWC([...]` with `torch.export.export(..., strict=False)`... ✅
+[torch.onnx] Run decompositions...
+[torch.onnx] Run decompositions... ✅
+[torch.onnx] Translate the graph into ONNX...
+[torch.onnx] Translate the graph into ONNX... ✅
+[torch.onnx] Optimize the ONNX graph...
+[torch.onnx] Optimize the ONNX graph... ✅
+engine vs onnxruntime cos min 0.99990267
+test emb cos vs int8 pct99.99 mean 0.97122645
+epoch 1 val_loss 3.1792 val_acc 0.6420 lr 1e-03
+epoch 2 val_loss 2.0750 val_acc 0.7164 lr 1e-03
+epoch 3 val_loss 1.6876 val_acc 0.7462 lr 1e-03
+epoch 4 val_loss 1.5022 val_acc 0.7634 lr 1e-03
+epoch 5 val_loss 1.3949 val_acc 0.7752 lr 1e-03
+epoch 6 val_loss 1.3219 val_acc 0.7824 lr 1e-03
+epoch 7 val_loss 1.2721 val_acc 0.7878 lr 1e-03
+epoch 8 val_loss 1.2359 val_acc 0.7922 lr 1e-03
+epoch 9 val_loss 1.2030 val_acc 0.7942 lr 1e-03
+epoch 10 val_loss 1.1907 val_acc 0.7956 lr 1e-03
+epoch 11 val_loss 1.1718 val_acc 0.7948 lr 1e-03
+epoch 12 val_loss 1.1588 val_acc 0.8022 lr 1e-03
+epoch 13 val_loss 1.1468 val_acc 0.8044 lr 1e-03
+epoch 14 val_loss 1.1363 val_acc 0.8060 lr 1e-03
+epoch 15 val_loss 1.1301 val_acc 0.8084 lr 1e-03
+epoch 16 val_loss 1.1179 val_acc 0.8074 lr 1e-03
+epoch 17 val_loss 1.1176 val_acc 0.8070 lr 1e-03
+epoch 18 val_loss 1.1127 val_acc 0.8092 lr 1e-03
+epoch 19 val_loss 1.1056 val_acc 0.8102 lr 1e-03
+epoch 20 val_loss 1.1035 val_acc 0.8104 lr 1e-03
+epoch 21 val_loss 1.1081 val_acc 0.8094 lr 1e-03
+epoch 22 val_loss 1.1031 val_acc 0.8122 lr 1e-03
+epoch 23 val_loss 1.1026 val_acc 0.8096 lr 1e-03
+epoch 24 val_loss 1.1030 val_acc 0.8106 lr 1e-03
+epoch 25 val_loss 1.0986 val_acc 0.8130 lr 1e-03
+epoch 26 val_loss 1.0986 val_acc 0.8120 lr 1e-03
+epoch 27 val_loss 1.0964 val_acc 0.8138 lr 1e-03
+epoch 28 val_loss 1.0997 val_acc 0.8136 lr 1e-03
+epoch 29 val_loss 1.0992 val_acc 0.8126 lr 1e-03
+epoch 30 val_loss 1.1035 val_acc 0.8124 lr 1e-03
+epoch 31 val_loss 1.1022 val_acc 0.8120 lr 1e-03
+epoch 32 val_loss 1.1071 val_acc 0.8116 lr 1e-03
+epoch 33 val_loss 1.1096 val_acc 0.8146 lr 1e-03
+epoch 34 val_loss 1.1081 val_acc 0.8146 lr 1e-03
+epoch 35 val_loss 1.1128 val_acc 0.8124 lr 1e-03
+epoch 36 val_loss 1.1133 val_acc 0.8140 lr 1e-03
+epoch 37 val_loss 1.1167 val_acc 0.8138 lr 1e-03
+epoch 38 val_loss 1.0955 val_acc 0.8154 lr 5e-04
+epoch 39 val_loss 1.0970 val_acc 0.8118 lr 5e-04
+epoch 40 val_loss 1.0965 val_acc 0.8122 lr 5e-04
+epoch 41 val_loss 1.0945 val_acc 0.8130 lr 5e-04
+epoch 42 val_loss 1.0950 val_acc 0.8148 lr 5e-04
+epoch 43 val_loss 1.0979 val_acc 0.8156 lr 5e-04
+epoch 44 val_loss 1.0982 val_acc 0.8146 lr 5e-04
+epoch 45 val_loss 1.0983 val_acc 0.8140 lr 5e-04
+epoch 46 val_loss 1.0999 val_acc 0.8120 lr 5e-04
+epoch 47 val_loss 1.1032 val_acc 0.8142 lr 5e-04
+epoch 48 val_loss 1.1051 val_acc 0.8130 lr 5e-04
+epoch 49 val_loss 1.1048 val_acc 0.8114 lr 5e-04
+epoch 50 val_loss 1.1041 val_acc 0.8138 lr 5e-04
+epoch 51 val_loss 1.1051 val_acc 0.8142 lr 5e-04
+epoch 52 val_loss 1.0928 val_acc 0.8126 lr 1e-04
+epoch 53 val_loss 1.0945 val_acc 0.8134 lr 1e-04
+epoch 54 val_loss 1.0938 val_acc 0.8136 lr 1e-04
+epoch 55 val_loss 1.0935 val_acc 0.8126 lr 1e-04
+epoch 56 val_loss 1.0938 val_acc 0.8128 lr 1e-04
+epoch 57 val_loss 1.0948 val_acc 0.8128 lr 1e-04
+epoch 58 val_loss 1.0948 val_acc 0.8126 lr 1e-04
+epoch 59 val_loss 1.0944 val_acc 0.8130 lr 1e-04
+epoch 60 val_loss 1.0943 val_acc 0.8130 lr 1e-04
+epoch 61 val_loss 1.0953 val_acc 0.8126 lr 1e-04
+epoch 62 val_loss 1.0956 val_acc 0.8132 lr 1e-04
+seed 1: fp16clip99.999 81.50%
+epoch 1 val_loss 3.1377 val_acc 0.6476 lr 1e-03
+epoch 2 val_loss 2.0404 val_acc 0.7318 lr 1e-03
+epoch 3 val_loss 1.6601 val_acc 0.7582 lr 1e-03
+epoch 4 val_loss 1.4765 val_acc 0.7726 lr 1e-03
+epoch 5 val_loss 1.3671 val_acc 0.7840 lr 1e-03
+epoch 6 val_loss 1.2985 val_acc 0.7932 lr 1e-03
+epoch 7 val_loss 1.2500 val_acc 0.7950 lr 1e-03
+epoch 8 val_loss 1.2142 val_acc 0.7974 lr 1e-03
+epoch 9 val_loss 1.1849 val_acc 0.8026 lr 1e-03
+epoch 10 val_loss 1.1694 val_acc 0.8042 lr 1e-03
+epoch 11 val_loss 1.1518 val_acc 0.8042 lr 1e-03
+epoch 12 val_loss 1.1358 val_acc 0.8066 lr 1e-03
+epoch 13 val_loss 1.1242 val_acc 0.8062 lr 1e-03
+epoch 14 val_loss 1.1128 val_acc 0.8126 lr 1e-03
+epoch 15 val_loss 1.1050 val_acc 0.8120 lr 1e-03
+epoch 16 val_loss 1.0960 val_acc 0.8146 lr 1e-03
+epoch 17 val_loss 1.0927 val_acc 0.8134 lr 1e-03
+epoch 18 val_loss 1.0831 val_acc 0.8142 lr 1e-03
+epoch 19 val_loss 1.0856 val_acc 0.8188 lr 1e-03
+epoch 20 val_loss 1.0791 val_acc 0.8174 lr 1e-03
+epoch 21 val_loss 1.0796 val_acc 0.8216 lr 1e-03
+epoch 22 val_loss 1.0752 val_acc 0.8212 lr 1e-03
+epoch 23 val_loss 1.0689 val_acc 0.8228 lr 1e-03
+epoch 24 val_loss 1.0770 val_acc 0.8196 lr 1e-03
+epoch 25 val_loss 1.0705 val_acc 0.8240 lr 1e-03
+epoch 26 val_loss 1.0684 val_acc 0.8232 lr 1e-03
+epoch 27 val_loss 1.0720 val_acc 0.8192 lr 1e-03
+epoch 28 val_loss 1.0674 val_acc 0.8238 lr 1e-03
+epoch 29 val_loss 1.0649 val_acc 0.8224 lr 1e-03
+epoch 30 val_loss 1.0692 val_acc 0.8220 lr 1e-03
+epoch 31 val_loss 1.0664 val_acc 0.8224 lr 1e-03
+epoch 32 val_loss 1.0696 val_acc 0.8260 lr 1e-03
+epoch 33 val_loss 1.0706 val_acc 0.8252 lr 1e-03
+epoch 34 val_loss 1.0747 val_acc 0.8228 lr 1e-03
+epoch 35 val_loss 1.0762 val_acc 0.8220 lr 1e-03
+epoch 36 val_loss 1.0817 val_acc 0.8242 lr 1e-03
+epoch 37 val_loss 1.0784 val_acc 0.8260 lr 1e-03
+epoch 38 val_loss 1.0816 val_acc 0.8244 lr 1e-03
+epoch 39 val_loss 1.0867 val_acc 0.8214 lr 1e-03
+epoch 40 val_loss 1.0650 val_acc 0.8238 lr 5e-04
+epoch 41 val_loss 1.0656 val_acc 0.8278 lr 5e-04
+epoch 42 val_loss 1.0649 val_acc 0.8266 lr 5e-04
+epoch 43 val_loss 1.0650 val_acc 0.8242 lr 5e-04
+epoch 44 val_loss 1.0648 val_acc 0.8246 lr 5e-04
+epoch 45 val_loss 1.0693 val_acc 0.8246 lr 5e-04
+epoch 46 val_loss 1.0674 val_acc 0.8236 lr 5e-04
+epoch 47 val_loss 1.0695 val_acc 0.8246 lr 5e-04
+epoch 48 val_loss 1.0706 val_acc 0.8236 lr 5e-04
+epoch 49 val_loss 1.0696 val_acc 0.8262 lr 5e-04
+epoch 50 val_loss 1.0609 val_acc 0.8256 lr 1e-04
+epoch 51 val_loss 1.0614 val_acc 0.8256 lr 1e-04
+epoch 52 val_loss 1.0616 val_acc 0.8256 lr 1e-04
+epoch 53 val_loss 1.0618 val_acc 0.8260 lr 1e-04
+epoch 54 val_loss 1.0617 val_acc 0.8258 lr 1e-04
+epoch 55 val_loss 1.0617 val_acc 0.8256 lr 1e-04
+epoch 56 val_loss 1.0621 val_acc 0.8240 lr 1e-04
+epoch 57 val_loss 1.0620 val_acc 0.8238 lr 1e-04
+epoch 58 val_loss 1.0625 val_acc 0.8246 lr 1e-04
+epoch 59 val_loss 1.0620 val_acc 0.8252 lr 1e-04
+epoch 60 val_loss 1.0624 val_acc 0.8256 lr 1e-04
+seed 2: fp16clip99.999 81.63%
+epoch 1 val_loss 3.1503 val_acc 0.6530 lr 1e-03
+epoch 2 val_loss 2.0611 val_acc 0.7174 lr 1e-03
+epoch 3 val_loss 1.6869 val_acc 0.7454 lr 1e-03
+epoch 4 val_loss 1.4989 val_acc 0.7608 lr 1e-03
+epoch 5 val_loss 1.3956 val_acc 0.7694 lr 1e-03
+epoch 6 val_loss 1.3269 val_acc 0.7770 lr 1e-03
+epoch 7 val_loss 1.2781 val_acc 0.7848 lr 1e-03
+epoch 8 val_loss 1.2461 val_acc 0.7858 lr 1e-03
+epoch 9 val_loss 1.2233 val_acc 0.7896 lr 1e-03
+epoch 10 val_loss 1.2011 val_acc 0.7902 lr 1e-03
+epoch 11 val_loss 1.1822 val_acc 0.7924 lr 1e-03
+epoch 12 val_loss 1.1686 val_acc 0.7984 lr 1e-03
+epoch 13 val_loss 1.1581 val_acc 0.7974 lr 1e-03
+epoch 14 val_loss 1.1481 val_acc 0.7972 lr 1e-03
+epoch 15 val_loss 1.1460 val_acc 0.8034 lr 1e-03
+epoch 16 val_loss 1.1409 val_acc 0.7998 lr 1e-03
+epoch 17 val_loss 1.1322 val_acc 0.8030 lr 1e-03
+epoch 18 val_loss 1.1267 val_acc 0.8054 lr 1e-03
+epoch 19 val_loss 1.1212 val_acc 0.8076 lr 1e-03
+epoch 20 val_loss 1.1207 val_acc 0.8046 lr 1e-03
+epoch 21 val_loss 1.1192 val_acc 0.8056 lr 1e-03
+epoch 22 val_loss 1.1147 val_acc 0.8080 lr 1e-03
+epoch 23 val_loss 1.1185 val_acc 0.8042 lr 1e-03
+epoch 24 val_loss 1.1166 val_acc 0.8056 lr 1e-03
+epoch 25 val_loss 1.1136 val_acc 0.8056 lr 1e-03
+epoch 26 val_loss 1.1126 val_acc 0.8092 lr 1e-03
+epoch 27 val_loss 1.1175 val_acc 0.8074 lr 1e-03
+epoch 28 val_loss 1.1162 val_acc 0.8072 lr 1e-03
+epoch 29 val_loss 1.1167 val_acc 0.8088 lr 1e-03
+epoch 30 val_loss 1.1178 val_acc 0.8064 lr 1e-03
+epoch 31 val_loss 1.1167 val_acc 0.8086 lr 1e-03
+epoch 32 val_loss 1.1191 val_acc 0.8088 lr 1e-03
+epoch 33 val_loss 1.1267 val_acc 0.8090 lr 1e-03
+epoch 34 val_loss 1.1262 val_acc 0.8072 lr 1e-03
+epoch 35 val_loss 1.1310 val_acc 0.8086 lr 1e-03
+epoch 36 val_loss 1.1310 val_acc 0.8064 lr 1e-03
+epoch 37 val_loss 1.1100 val_acc 0.8094 lr 5e-04
+epoch 38 val_loss 1.1113 val_acc 0.8086 lr 5e-04
+epoch 39 val_loss 1.1105 val_acc 0.8086 lr 5e-04
+epoch 40 val_loss 1.1122 val_acc 0.8090 lr 5e-04
+epoch 41 val_loss 1.1107 val_acc 0.8088 lr 5e-04
+epoch 42 val_loss 1.1145 val_acc 0.8104 lr 5e-04
+epoch 43 val_loss 1.1115 val_acc 0.8100 lr 5e-04
+epoch 44 val_loss 1.1134 val_acc 0.8076 lr 5e-04
+epoch 45 val_loss 1.1142 val_acc 0.8098 lr 5e-04
+epoch 46 val_loss 1.1149 val_acc 0.8076 lr 5e-04
+epoch 47 val_loss 1.1186 val_acc 0.8086 lr 5e-04
+epoch 48 val_loss 1.1076 val_acc 0.8102 lr 1e-04
+epoch 49 val_loss 1.1075 val_acc 0.8102 lr 1e-04
+epoch 50 val_loss 1.1076 val_acc 0.8102 lr 1e-04
+epoch 51 val_loss 1.1078 val_acc 0.8114 lr 1e-04
+epoch 52 val_loss 1.1077 val_acc 0.8112 lr 1e-04
+epoch 53 val_loss 1.1082 val_acc 0.8108 lr 1e-04
+epoch 54 val_loss 1.1077 val_acc 0.8110 lr 1e-04
+epoch 55 val_loss 1.1079 val_acc 0.8102 lr 1e-04
+epoch 56 val_loss 1.1081 val_acc 0.8102 lr 1e-04
+epoch 57 val_loss 1.1084 val_acc 0.8100 lr 1e-04
+epoch 58 val_loss 1.1085 val_acc 0.8108 lr 1e-04
+epoch 59 val_loss 1.1084 val_acc 0.8106 lr 1e-04
+seed 3: fp16clip99.999 81.55%
