@@ -1,4 +1,4 @@
-"""DINOv3 ConvNeXt-T backbone, FP16 vs mixed INT8 (both ChannelLastOps --flat engines, same graph and pre-processing):
+"""DINOv3 ConvNeXt-T backbone, FP16 vs mixed INT8 (both channellast flat engines, same graph and pre-processing):
 - embedding cos against each other and against the HF model in FP32, on 64 COCO val2017 images outside calibration and check.npz;
 - CIFAR-10 linear probe (5k train / 2k test, the same logistic-regression training on each engine's embeddings).
 python experiments/clipping/compare_fp16_int8.py   (from Classifier/)"""

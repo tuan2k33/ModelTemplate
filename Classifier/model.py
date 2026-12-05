@@ -163,12 +163,12 @@ class Engine:
 
 
 def has_plugins(onnx_path):
-    """True for graphs with ChannelLastOps plugins (the channels-last ConvNeXt): onnxruntime cannot run them, trtexec cannot build them."""
+    """True for graphs with channellast plugins (the channels-last ConvNeXt): onnxruntime cannot run them, trtexec cannot build them."""
     return any(o.domain == "nhwc" for o in onnx.load(onnx_path, load_external_data=False).opset_import)
 
 
 def compile_engine(onnx_path, engine_path):
-    """ONNX -> engine: trtexec, or for a graph with plugins ChannelLastOps' builder, which compiles the plugin kernels into the engine
+    """ONNX -> engine: trtexec, or for a graph with plugins channellast's builder, which compiles the plugin kernels into the engine
     (the engine then runs on plain TensorRT)."""
     if has_plugins(onnx_path):
         from channellast.engine import build

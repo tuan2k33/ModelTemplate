@@ -16,7 +16,7 @@ Moved to their own repos: the keypoint action models (WHO hand washing, later po
 
 The INT8 Q/DQ ONNX models are in [tuannw/ModelTemplate](https://huggingface.co/tuannw/ModelTemplate), one folder per model with its model card and license: the ResNet50 and DINOv3 ConvNeXt-Tiny backbones used by Classifier (downloaded on first use) and the PeopleNet detector. Build the engine on the target GPU.
 
-`Classifier/export.py convnext` now rewrites the ConvNeXt-Tiny backbone channels-last with [ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) (Apache-2.0, same author): its 18 depthwise convs run as NHWC TensorRT plugins, so the graph has no transposes (about 25-40% faster). Building the rewritten engine needs that package (`pip install git+https://github.com/tuan2k33/ChannelLastOps`; `trtexec --onnx` cannot build it); the built engine runs on plain TensorRT.
+`Classifier/export.py convnext` now rewrites the ConvNeXt-Tiny backbone channels-last with [channellast](https://github.com/tuan2k33/channellast) (Apache-2.0, same author): its 18 depthwise convs run as NHWC TensorRT plugins, so the graph has no transposes (about 25-40% faster). Building the rewritten engine needs that package (`pip install channellast`, then `channellast build`; `trtexec --onnx` cannot build it); the built engine runs on plain TensorRT.
 
 ## Plan
 

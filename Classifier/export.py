@@ -8,8 +8,8 @@ Depthwise convs, LayerNorm, GELU and the residual stream stay FP16. Mixed INT8 b
 batch 64: 33.6 vs 42.6 ms; CIFAR-100 head, 3 seeds: 82.0 vs 81.4%), so it is the shipped one; `convnext(int8=False)` builds the FP16 graph
 (only the embedding quantized), not shipped.
 Layout (class NHWC): channels-last everywhere; ONNX Conv is NCHW, so the standard graph has 2 transposes around each of the 18 depthwise convs.
-ChannelLastOps (github.com/tuan2k33/ChannelLastOps, pip-installed in the venv) then rewrites them into NHWC plugins: no transposes, about 25% faster; the file on the
-Hub is that rewrite (built with ChannelLastOps, see model.compile_engine), check.npz keeps onnxruntime outputs of the standard graph.
+channellast (github.com/tuan2k33/channellast, pip-installed in the venv) then rewrites them into NHWC plugins: no transposes, about 25% faster; the file on the
+Hub is that rewrite (built with channellast, see model.compile_engine), check.npz keeps onnxruntime outputs of the standard graph.
 Calibration: per-tensor activation amax = 99.99th percentile of |x| over 256 COCO val2017 images (data/coco/val2017), weights per output channel."""
 import json, os, sys
 from pathlib import Path
@@ -230,7 +230,7 @@ def save(which):
 
 
 def channels_last(m, check):
-    """Standard-op graph -> ChannelLastOps rewrite (depthwise convs as NHWC plugins, no transposes, the channels-last region on [N*H*W, C]).
+    """Standard-op graph -> channellast rewrite (depthwise convs as NHWC plugins, no transposes, the channels-last region on [N*H*W, C]).
     onnxruntime cannot run the result, so `check` keeps 8 COCO images and the int8 embeddings onnxruntime gives on the standard graph;
     model.build_engine compares the engine with them."""
     import onnxruntime as ort
@@ -267,7 +267,7 @@ NOTES = {
                 "On a CIFAR-100 head it scores slightly above the FP16 network (82.0 vs 81.4%, 3 seeds) and runs 33.6 vs 42.6 ms at batch 64.\n"
                 "- INT8 dequant scales kept out of the FP16 subnormal range (weight scale x 2^n, the 2^-n folded into the next op): exact, and without it "
                 "TensorRT's INT8 GEMMs lose about 1 point on CIFAR-100 / Tiny ImageNet.\n"
-                "- Layout: channels-last throughout with no transposes ([ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) rewrite): stem/downsample "
+                "- Layout: channels-last throughout with no transposes ([channellast](https://github.com/tuan2k33/channellast) rewrite): stem/downsample "
                 "convs as strided slices + MatMul, the 18 depthwise convs as `nhwc::dwconv` TensorRT AOT plugins (CUDA kernel compiled by NVRTC at build "
                 "time and stored in the engine), the blocks on [N*H*W, C] tensors: 33.6 vs 47.9 ms at batch 64 for the standard-op graph with 36 transposes (RTX 3050 Ti Laptop, TensorRT 11.5); "
                 "`check.npz` holds 8 images and the int8 embeddings of that standard graph (onnxruntime) to check a built engine against.\n",
@@ -275,8 +275,8 @@ NOTES = {
 KIND = {"resnet50": "INT8 Q/DQ", "convnext": "Mixed INT8 Q/DQ"}
 BUILD = {
     "resnet50": "`trtexec --onnx={name}.onnx --minShapes=image:1x8x8x3 --optShapes=image:64x64x64x3 --maxShapes=image:64x512x512x3 --saveEngine=model.engine` (TensorRT 11, strongly typed).",
-    "convnext": "with [ChannelLastOps](https://github.com/tuan2k33/ChannelLastOps) (`pip install git+https://github.com/tuan2k33/ChannelLastOps`, needs `tensorrt` and `cuda-core`): `python -c \"from channellast.engine import build; "
-                "build('{name}.onnx', 'model.engine', {{'image': ((1, 8, 8, 3), (64, 64, 64, 3), (64, 512, 512, 3))}})\"` (TensorRT 11.5, strongly typed). "
+    "convnext": "with [channellast](https://github.com/tuan2k33/channellast) (`pip install channellast`): "
+                "`channellast build {name}.onnx model.engine --shapes image:1x8x8x3,64x64x64x3,64x512x512x3` (TensorRT 11.5, strongly typed). "
                 "The engine itself runs on plain TensorRT (trtexec, DeepStream), no plugin library. trtexec cannot build this ONNX (the plugins are "
                 "registered from Python).",
 }
