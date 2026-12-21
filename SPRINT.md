@@ -35,6 +35,7 @@ PeopleNet is a model, not a task (user, 2026-11-30): its INT8 Q/DQ ONNX is on HF
 - FaceID INT8 slower than FP16 (64.7 vs 60.3 ms / 64 faces): find why (layer profile of the conv-only Q/DQ variant, PReLU between int8 convs); FP16 is the default until then.
 - HF model cards still say "IntClassifier": refresh with `Classifier/export.py push` next time.
 - OCR/dewarp: waits for the user's photos in `data/photos/`.
+- Objectness (2026-12-21): a box head that finds objects of classes never trained on. Start: OWLv2 960 threshold on real frames in deepstream-ovd; then distil it into a one-class D-FINE-S/M (< 10 ms) and test on a non-COCO set (LVIS rare, own footage).
 
 ## Stuck
 - `~/.dev/data` was wiped on 2026-11-28: COCO, test videos are gone (links in each README / dataset.py).
