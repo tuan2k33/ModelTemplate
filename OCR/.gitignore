@@ -1,6 +1,6 @@
 data
 cache/
-weight/
+/weight
 __pycache__/
 *.log
 debug_out/

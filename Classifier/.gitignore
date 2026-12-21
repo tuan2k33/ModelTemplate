@@ -4,5 +4,5 @@ features.npz
 .venv
 __pycache__/
 head.npz
-weight/
+/weight
 cache/
