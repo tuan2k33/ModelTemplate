@@ -14,7 +14,7 @@ from onnx import TensorProto as T, helper as h, numpy_helper as nh
 
 CACHE = Path("cache/ppocr")
 SIZES = ("tiny", "small", "medium")
-SIDE, LINE_H, MAXW, MAXN = 960, 48, 1920, 32
+SIDE, LINE_H, MAXW, MAXN, MAXIN = 960, 48, 1920, 32, 2048
 THR, BOX_THR, UNCLIP = 0.2, 0.4, 1.4  # DBPostProcess of the model's inference.yml (small / medium say box_thresh 0.45)
 
 
@@ -100,7 +100,7 @@ def compile_engine(onnx_path, engine_path, shapes):
 def build(size, out):
     out.mkdir(parents=True, exist_ok=True)
     det_onnx(size, out / "det.onnx")
-    compile_engine(out / "det.onnx", out / "det.engine", dict(min="1x8x8x3", opt=f"1x{SIDE}x{SIDE}x3", max="1x4096x4096x3"))
+    compile_engine(out / "det.onnx", out / "det.engine", dict(min="1x8x8x3", opt=f"1x{SIDE}x{SIDE}x3", max=f"1x{MAXIN}x{MAXIN}x3"))
     rec_onnx(size, out / "rec.onnx")
     compile_engine(out / "rec.onnx", out / "rec.engine", dict(min=f"1x{LINE_H}x8x3", opt=f"8x{LINE_H}x320x3", max=f"{MAXN}x{LINE_H}x{MAXW}x3"))
 
@@ -184,10 +184,16 @@ class OCR:
         meta = {p.key: p.value for p in onnx.load(f / "rec.onnx", load_external_data=False).metadata_props}
         self.chars = json.loads(meta["characters"])
 
-    def __call__(self, img, min_score=0.5):
+    def find(self, img):
+        """Text boxes only: [(4x2 corners in img, score)], top to bottom."""
         h, w = img.shape[:2]
-        prob = self.det(image=torch.from_numpy(np.ascontiguousarray(img)).cuda()[None])["prob"][0, 0].cpu().numpy()
-        bs = boxes(prob, h, w)
+        s = min(1.0, MAXIN / max(h, w))  # det engine takes at most MAXIN per side; it shrinks to SIDE anyway
+        small = img if s == 1 else cv2.resize(img, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
+        prob = self.det(image=torch.from_numpy(np.ascontiguousarray(small)).cuda()[None])["prob"][0, 0].cpu().numpy()
+        return [(p / s, sc) for p, sc in boxes(prob, *small.shape[:2])]
+
+    def __call__(self, img, min_score=0.5):
+        bs = self.find(img)
         crops = [crop(img, p) for p, _ in bs]
         texts = [None] * len(crops)
         order = sorted(range(len(crops)), key=lambda i: crops[i].shape[1])  # similar widths per batch, less padding
