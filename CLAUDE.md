@@ -1,10 +1,10 @@
-# CLAUDE.md
+@README.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Overview
 
-ModelTemplate turns pre-quantized / pretrained models into **single TensorRT engines** where pre-processing runs inside the engine (raw `uint8` image in). Independent sub-projects, each with its own README (results, options, limits); read it before changing one. The root README is only the overview and the HF link:
+Independent sub-projects, each with its own README (results, options, limits); read it before changing one:
 
 - `Classifier/` — frozen INT8 backbone (ResNet50 or DINOv3 ConvNeXt-T, Q/DQ ONNX pulled from the user's HF repos, built by `export.py`) + small MLP head trained on cached embeddings.
 - `OCR/` — work in progress: PaddleOCR PP-OCRv6 (tiny / small / medium) as two FP16 engines (`model.py`: det with keep-ratio resize + normalization inside, rec with normalization + argmax inside; DBNet boxes, crops and CTC decoding on the CPU), `export.py`, `ocr.py`, `eval.py` (synthetic pages). PP-OCRv6 and PaddleOCR latin do not read Vietnamese diacritics. Also a deskew benchmark (`deskew.py`) and `dewarp/` (photo of a curved page -> flat A4 on the CPU: image-processing boundary + homography/Coons remap; plan in its README).
@@ -14,8 +14,6 @@ ModelTemplate turns pre-quantized / pretrained models into **single TensorRT eng
 - `peoplenet/` — NGC PeopleNet INT8: `patch_qdq.py` (calibration cache -> explicit Q/DQ, result on HF), `run.py` (video demo). Only the code is in git; the NGC files (`cnn/`, `cnn_int8/`, NVIDIA license) and outputs are ignored.
 
 `MODELZOO.md` lists candidate open-source models per task with weights license and training data (checked 2026-11-30); check it before picking a model and keep it current.
-
-Keypoint action models (handwash) moved to `../ActionRecognition` on 2026-11-30; the D-FINE detector and its heads to `../dfine-tasks` on 2026-12-01.
 
 ## Running
 

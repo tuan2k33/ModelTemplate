@@ -1,5 +1,17 @@
 # SPRINT (2026-11-30)
 
+## Goal
+
+(nháp, chờ user xác nhận)
+
+Plan the two-tier tasks: a light version (INT8, at most FP16, fast) and an accurate version (big backbone, FP16, some layers FP32 if they overflow) of every task. The task list waits for the user to pick models.
+
+## Done when
+
+(nháp, chờ user xác nhận)
+
+Every task has both versions, the accurate one still runs at ~10 fps, every model allows commercial use, and no YOLO is left.
+
 ## Doing: plan the two-tier tasks (waits for the user to pick models)
 
 User's rules (2026-11-30):
