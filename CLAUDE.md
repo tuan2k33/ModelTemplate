@@ -69,4 +69,4 @@ Measured results that should steer new work (RTX 3050 Ti Laptop, TensorRT 11.x).
 - Test/run precision order: FP16 >> BF16 >> FP32; no autocast on FP32 weights.
 - Videos written by scripts must be H264.
 - Keep inputs/outputs inside the project, not `/tmp`. No `Co-Authored-By` or AI trailers in commits; AI disclosure goes in the README ("AI Disclosure" section).
-- Project decisions that cannot be read from code are kept in `/mnt/c/Dev/.claude/memory/project_ModelTemplate.md`.
+- Project decisions that cannot be read from code are kept in `~/Dev/.claude/memory/project_ModelTemplate.md`.
